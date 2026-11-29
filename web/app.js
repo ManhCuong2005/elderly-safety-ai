@@ -4,6 +4,8 @@ const element = id => document.getElementById(id);
 const video = element('video');
 const stage = element('stage');
 const canvas = element('skeleton');
+const uploadFile = element('upload-file');
+const uploadDrop = element('upload-drop');
 const pen = canvas.getContext('2d');
 const capture = document.createElement('canvas');
 const pixels = capture.getContext('2d');
@@ -53,31 +55,43 @@ function showState(text, activity) {
   if (posture.textContent !== (activity || '')) posture.textContent = activity || '';
 }
 
-function showTimer(t) {
+function formatTime(t) {
   const whole = Math.floor(t);
-  element('timer').textContent = [Math.floor(whole / 60), whole % 60].map(n => String(n).padStart(2, '0')).join(':');
+  return [Math.floor(whole / 60), whole % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+function showTimer(t) {
+  element('timer').textContent = formatTime(t);
 }
 
 function clearEvents() {
   element('event-list').replaceChildren();
   element('empty-events').hidden = false;
+  element('event-count').hidden = true;
 }
 
 function showAlarm(t, seekable = false, kind = 'Nghi té ngã') {
   const event = document.createElement('li');
-  const label = `${t.toFixed(2)} giây · ${kind}`;
+  const row = document.createElement(seekable ? 'button' : 'div');
+  row.className = 'event-row';
+  const label = document.createElement('span');
+  label.textContent = kind;
+  const time = document.createElement('span');
+  time.className = 'event-time';
+  time.textContent = `${t.toLocaleString('vi-VN', {minimumFractionDigits: 2, maximumFractionDigits: 2})} giây`;
+  row.append(label, time);
   if (seekable) {
-    const jump = document.createElement('button');
-    jump.type = 'button';
-    jump.textContent = label;
-    jump.addEventListener('click', () => {
+    row.type = 'button';
+    row.addEventListener('click', () => {
       if (video.readyState >= 1) video.currentTime = t;
     });
-    event.append(jump);
-  } else {
-    event.textContent = label;
   }
-  element('event-list').append(event);
+  event.append(row);
+  const list = element('event-list');
+  list.append(event);
+  const count = element('event-count');
+  count.textContent = `${list.childElementCount} mốc`;
+  count.hidden = false;
   element('empty-events').hidden = true;
 }
 
@@ -86,7 +100,7 @@ function updateControls() {
   element('start').disabled = Boolean(!status?.ready || active || opening);
   element('stop').disabled = !active && !opening;
   element('flip').disabled = !active || active.devices.length < 2;
-  element('analyze').disabled = !status?.ready || !element('upload-file').files.length || Boolean(uploadRequest);
+  element('analyze').disabled = !status?.ready || !uploadFile.files.length || Boolean(uploadRequest);
 }
 
 function positionMedia() {
@@ -309,67 +323,118 @@ function selectMode(next) {
   if (mode === 'camera') stopCamera();
   uploadRequest?.abort();
   uploadRequest = null;
-  element('upload-file').disabled = false;
+  uploadFile.disabled = false;
   mode = next;
   const isUpload = mode === 'upload';
   element('monitor-title').textContent = isUpload ? 'Thử video' : 'Theo dõi té ngã';
-  element('monitor-description').textContent = isUpload ? 'Phân tích video từ thiết bị của bạn.'
-    : 'Theo dõi trực tiếp từ camera của thiết bị này.';
-  element('viewer-title').textContent = isUpload ? 'Xem trước video' : 'Khung camera';
+  element('viewer-title').textContent = isUpload ? 'Xem trước & tải tệp video' : 'Khung camera';
+  element('session-title').textContent = isUpload ? 'Kết quả phân tích' : 'Trạng thái phiên';
+  element('event-title').textContent = isUpload ? 'Mốc cảnh báo' : 'Sự kiện trong phiên';
   element('timer-label').textContent = isUpload ? 'Thời gian video' : 'Thời gian phiên';
   element('camera-actions').hidden = isUpload;
   element('upload-actions').hidden = !isUpload;
-  element('upload-result').hidden = true;
-  element('upload-source').hidden = true;
-  element('upload-telegram').hidden = true;
-  video.pause();
-  video.removeAttribute('src');
-  video.load();
-  if (uploadUrl) {
-    URL.revokeObjectURL(uploadUrl);
-    uploadUrl = null;
-  }
-  video.hidden = true;
-  element('placeholder').hidden = false;
+  resetPreview();
+  clearUploadResult();
   element('placeholder-text').textContent = isUpload ? 'Chưa chọn video' : 'Camera đang tắt';
-  points = traceData = null;
-  draw();
   message('');
   showState(isUpload ? 'Chờ video' : 'Camera đang tắt');
   showTimer(0);
-  clearEvents();
+  if (isUpload && uploadFile.files.length) prepareUpload();
   updateControls();
 }
 
-element('upload-file').addEventListener('change', updateControls);
+function clearUploadResult() {
+  element('upload-result').hidden = true;
+  element('upload-source').hidden = true;
+  element('upload-telegram').hidden = true;
+  points = traceData = null;
+  draw();
+  clearEvents();
+}
+
+function resetPreview() {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  if (uploadUrl) URL.revokeObjectURL(uploadUrl);
+  uploadUrl = null;
+  video.hidden = true;
+  element('placeholder').hidden = false;
+  element('preview-time').hidden = true;
+}
+
+function uploadFileStatus(text) {
+  const size = uploadFile.files[0].size;
+  const amount = size >= 1048576 ? `${(size / 1048576).toLocaleString('vi-VN', {maximumFractionDigits: 2})} MiB`
+    : `${Math.ceil(size / 1024)} KiB`;
+  element('upload-meta').textContent = `${amount} · ${text}`;
+}
+
+function prepareUpload() {
+  const file = uploadFile.files[0];
+  resetPreview();
+  clearUploadResult();
+  element('placeholder-text').textContent = 'Chưa chọn video';
+  element('upload-selection').hidden = true;
+  message('');
+  showState('Chờ video');
+  showTimer(0);
+  if (file && (!/\.(mp4|webm)$/i.test(file.name) || !file.size || (status && file.size > status.upload_max_bytes))) {
+    uploadFile.value = '';
+    message(status ? `Chọn video MP4 hoặc WebM, tối đa ${status.upload_max_bytes / 1048576} MiB.`
+      : 'Chọn tệp MP4 hoặc WebM hợp lệ.', true);
+  } else if (file) {
+    element('upload-selection').hidden = false;
+    element('upload-name').textContent = file.name;
+    uploadFileStatus('Sẵn sàng phân tích');
+    element('placeholder-text').textContent = 'Đang mở video…';
+    uploadUrl = URL.createObjectURL(file);
+    video.controls = true;
+    video.muted = false;
+    video.src = uploadUrl;
+    showState('Chưa phân tích');
+  }
+  updateControls();
+}
+
+uploadFile.addEventListener('change', prepareUpload);
+uploadDrop.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = uploadRequest ? 'none' : 'copy';
+  uploadDrop.classList.toggle('is-dragging', !uploadRequest);
+});
+uploadDrop.addEventListener('dragleave', event => {
+  if (!uploadDrop.contains(event.relatedTarget)) uploadDrop.classList.remove('is-dragging');
+});
+uploadDrop.addEventListener('drop', event => {
+  event.preventDefault();
+  uploadDrop.classList.remove('is-dragging');
+  if (uploadRequest || mode !== 'upload') return;
+  if (event.dataTransfer.files.length !== 1) {
+    message('Chọn một video mỗi lần phân tích.', true);
+    return;
+  }
+  uploadFile.files = event.dataTransfer.files;
+  prepareUpload();
+});
+
 element('upload-actions').addEventListener('submit', async event => {
   event.preventDefault();
-  const file = element('upload-file').files[0];
+  const file = uploadFile.files[0];
   if (mode !== 'upload' || !file || uploadRequest || !status?.ready) return;
   if (!/\.(mp4|webm)$/i.test(file.name) || file.size === 0 || file.size > status.upload_max_bytes) {
     message(`Chọn video MP4 hoặc WebM, tối đa ${status.upload_max_bytes / 1048576} MiB.`, true);
     return;
   }
-  traceData = points = null;
-  draw();
-  element('upload-result').hidden = true;
-  element('upload-telegram').hidden = true;
-  element('upload-source').hidden = true;
-  clearEvents();
-  showTimer(0);
+  clearUploadResult();
   video.pause();
-  if (uploadUrl) URL.revokeObjectURL(uploadUrl);
-  uploadUrl = URL.createObjectURL(file);
-  video.src = uploadUrl;
-  video.controls = true;
-  video.muted = false;
-  video.hidden = true;
-  element('placeholder').hidden = false;
+  uploadFileStatus('Đang phân tích…');
   showState('Đang phân tích video…');
   message('');
   const controller = new AbortController();
   uploadRequest = controller;
-  element('upload-file').disabled = true;
+  uploadFile.disabled = true;
   updateControls();
   try {
     const data = await api('/api/analyze-video', {
@@ -378,6 +443,7 @@ element('upload-actions').addEventListener('submit', async event => {
     });
     if (controller.signal.aborted) return;
     traceData = data;
+    uploadFileStatus('Đã phân tích xong');
     const count = data.alarms.length;
     const summary = element('upload-result');
     summary.textContent = count ? `Nghi té ngã · ${count} cảnh báo`
@@ -402,29 +468,32 @@ element('upload-actions').addEventListener('submit', async event => {
     element('upload-source').hidden = !data.matches_train;
     clearEvents();
     for (const time of data.alarms) showAlarm(time, true);
-    element('empty-events').hidden = true;
-    if (!video.error) {
-      video.hidden = false;
-      element('placeholder').hidden = true;
-    }
     updateVideoPreview();
   } catch (error) {
     if (!controller.signal.aborted) {
+      uploadFileStatus('Phân tích chưa hoàn tất');
       showState('Chưa phân tích được video');
       message(cameraError(error), true);
     }
   } finally {
     if (uploadRequest === controller) {
       uploadRequest = null;
-      element('upload-file').disabled = false;
+      uploadFile.disabled = false;
       updateControls();
     }
   }
 });
 
 function updateVideoPreview() {
-  if (mode !== 'upload' || !traceData) return;
+  if (mode !== 'upload' || !uploadUrl) return;
   const t = video.currentTime;
+  showTimer(t);
+  if (Number.isFinite(video.duration)) {
+    const clock = element('preview-time');
+    clock.textContent = `${formatTime(t)} / ${formatTime(video.duration)}`;
+    clock.hidden = false;
+  }
+  if (!traceData) return;
   let lo = 0;
   let hi = traceData.trace.length;
   while (lo < hi) {
@@ -433,15 +502,26 @@ function updateVideoPreview() {
     else hi = middle;
   }
   const event = traceData.trace[lo - 1];
-  showTimer(t);
   showState(event?.state || 'Đang chờ khung hình', event?.activity);
   points = event?.points;
   draw();
 }
 
 for (const event of ['timeupdate', 'seeked', 'ended']) video.addEventListener(event, updateVideoPreview);
+video.addEventListener('loadedmetadata', () => {
+  if (mode !== 'upload' || !uploadUrl) return;
+  video.hidden = false;
+  element('placeholder').hidden = true;
+  updateVideoPreview();
+  draw();
+});
 video.addEventListener('error', () => {
-  if (mode === 'upload' && uploadUrl) message('Trình duyệt không phát được video này. Máy xử lý vẫn có thể đọc tệp.', true);
+  if (mode === 'upload' && uploadUrl) {
+    video.hidden = true;
+    element('placeholder').hidden = false;
+    element('placeholder-text').textContent = 'Không xem trước được video';
+    message('Trình duyệt không phát được video này. Máy xử lý vẫn có thể đọc tệp.', true);
+  }
 });
 
 async function init() {

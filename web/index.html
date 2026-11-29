@@ -70,43 +70,51 @@
   </main>
 
   <div id="workspace" hidden>
-    <header class="app-header">
-      <a class="brand" href="#camera" aria-label="CameraAI, về trang camera"><span class="brand-mark" aria-hidden="true"></span>CameraAI</a>
-      <div class="header-actions">
-        <span class="live-note" id="camera-running" hidden><span class="status-dot" aria-hidden="true"></span>Camera đang bật</span>
-        <a id="open-account" class="account-link" href="#toi" data-route="toi"><span class="avatar" aria-hidden="true"><span data-avatar-initial></span><img data-avatar-image alt="" hidden></span>Tôi</a>
-      </div>
-    </header>
     <div class="app-shell">
-      <aside class="sidebar">
-        <nav class="mode" aria-label="Giám sát">
-          <a href="#camera" data-route="camera" class="nav-link" aria-current="page"><span class="mode-icon icon-camera" aria-hidden="true"></span>Camera</a>
-          <a href="#thu-video" data-route="thu-video" class="nav-link" id="upload-nav" hidden><span class="mode-icon icon-video" aria-hidden="true"></span>Thử video</a>
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#camera" aria-label="CameraAI, về trang camera"><span class="brand-mark" aria-hidden="true"></span>CameraAI</a>
+        <nav class="mode" aria-label="Điều hướng chính">
+          <a href="#camera" data-route="camera" class="nav-link" aria-current="page"><span class="nav-icon icon-camera" aria-hidden="true"></span>Camera</a>
+          <a href="#thu-video" data-route="thu-video" class="nav-link" id="upload-nav" hidden><span class="nav-icon icon-video" aria-hidden="true"></span>Thử video</a>
+          <a href="#lich-su" data-route="lich-su" class="nav-link"><span class="nav-icon icon-history" aria-hidden="true"></span>Lịch sử cảnh báo</a>
+          <a href="#cai-dat-camera" data-route="cai-dat-camera" class="nav-link"><span class="nav-icon icon-settings" aria-hidden="true"></span>Cài đặt camera</a>
+          <a href="#tai-khoan" data-route="tai-khoan" class="nav-link"><span class="nav-icon icon-account" aria-hidden="true"></span>Tài khoản &amp; Telegram</a>
         </nav>
         <div class="sidebar-footer">
-          <button class="sidebar-logout" type="button" id="logout" aria-describedby="logout-message">
-            <span class="logout-icon" aria-hidden="true"></span>Đăng xuất
-          </button>
           <div class="backend-status" id="backend-status">
             <span class="status-dot" aria-hidden="true"></span>
             <div><strong>Máy xử lý</strong><p id="backend" role="status">Đang kết nối…</p></div>
           </div>
-          <p id="logout-message" class="message" role="status" hidden></p>
+          <details class="sidebar-account" id="sidebar-account">
+            <summary id="open-account" aria-label="Tôi, menu tài khoản">
+              <span class="avatar" aria-hidden="true"><span data-avatar-initial></span><img data-avatar-image alt="" hidden></span>
+              <span class="account-label"><strong id="sidebar-name"></strong><span>Tôi</span></span>
+              <span class="chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="sidebar-account-menu">
+              <a class="nav-link" href="#toi" data-route="toi"><span class="nav-icon icon-account" aria-hidden="true"></span>Trang Tôi</a>
+              <button class="sidebar-logout" type="button" id="logout" aria-describedby="logout-message">
+                <span class="logout-icon" aria-hidden="true"></span>Đăng xuất
+              </button>
+              <p id="logout-message" class="message" role="status" hidden></p>
+            </div>
+          </details>
         </div>
       </aside>
+      <button type="button" class="sidebar-scrim" id="sidebar-scrim" aria-label="Đóng điều hướng" tabindex="-1" hidden></button>
 
+      <div class="workspace-main">
+        <header class="app-header">
+          <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mở điều hướng"><span aria-hidden="true"></span></button>
+          <p id="workspace-title" class="workspace-title">Camera</p>
+          <span class="live-note" id="camera-running" hidden><span class="status-dot" aria-hidden="true"></span>Camera đang bật</span>
+        </header>
       <main id="main-content" class="content" tabindex="-1">
         <section id="monitor" class="screen" aria-labelledby="monitor-title" data-screen="monitor" hidden>
-          <header class="page-head">
-            <div>
-              <h1 id="monitor-title" tabindex="-1">Theo dõi té ngã</h1>
-              <p id="monitor-description">Theo dõi trực tiếp từ camera của thiết bị này.</p>
-            </div>
-            <a class="button subtle" href="#lich-su">Xem lịch sử</a>
-          </header>
+          <h1 class="visually-hidden" id="monitor-title" tabindex="-1">Theo dõi té ngã</h1>
           <div class="monitor-grid">
             <section class="panel viewer" aria-labelledby="viewer-title">
-              <header class="panel-head"><h2 id="viewer-title">Khung camera</h2></header>
+              <header class="panel-head"><h2 id="viewer-title">Khung camera</h2><span class="preview-time" id="preview-time" hidden></span></header>
               <div id="stage" class="stage">
                 <div id="placeholder" class="placeholder">
                   <span class="focus-mark" aria-hidden="true"></span>
@@ -121,11 +129,18 @@
                 <button id="flip" disabled>Đổi camera</button>
                 <label class="tick"><input type="checkbox" id="show-bones" checked> Hiện khung xương</label>
               </div>
-              <form id="upload-actions" class="controls viewer-controls upload-controls" hidden>
-                <label class="file-field" for="upload-file"><span>Video phân tích</span><input id="upload-file" type="file" accept=".mp4,.webm" aria-describedby="upload-limit" required></label>
-                <button id="analyze" class="primary" type="submit" disabled>Phân tích video</button>
-                <p id="upload-limit" class="hint"></p>
-                <p class="hint">Gửi một ảnh kiểm thử tới Telegram đã liên kết nếu phát hiện nghi té ngã.</p>
+              <form id="upload-actions" class="upload-controls" hidden>
+                <div class="upload-drop" id="upload-drop">
+                  <p><strong>Kéo thả video vào đây</strong></p>
+                  <p id="upload-limit" class="hint">Video MP4 hoặc WebM</p>
+                  <input id="upload-file" class="visually-hidden" type="file" accept=".mp4,.webm" aria-describedby="upload-limit">
+                  <label for="upload-file" class="button" id="choose-video"><span class="nav-icon icon-upload" aria-hidden="true"></span>Chọn tệp video</label>
+                </div>
+                <div class="upload-selection" id="upload-selection" hidden>
+                  <span class="upload-file-icon nav-icon icon-video" aria-hidden="true"></span>
+                  <div><strong id="upload-name"></strong><p id="upload-meta" class="hint"></p></div>
+                  <button id="analyze" class="primary" type="submit" disabled>Phân tích video</button>
+                </div>
               </form>
               <p id="message" class="message viewer-message" role="status" hidden></p>
             </section>
@@ -137,12 +152,12 @@
                   <dt id="posture-label" hidden>Tư thế</dt><dd id="posture-value" hidden></dd>
                   <dt id="timer-label">Thời gian phiên</dt><dd id="timer" class="timer">00:00</dd>
                 </dl>
-              </section>
-              <section class="panel events" aria-labelledby="event-title">
-                <h2 id="event-title">Sự kiện trong phiên</h2>
                 <p id="upload-result" class="upload-result" role="status" hidden></p>
                 <p id="upload-telegram" role="status" hidden></p>
                 <p id="upload-source" hidden>Video trùng với một tệp trong tập huấn luyện.</p>
+              </section>
+              <section class="panel events" aria-labelledby="event-title">
+                <header class="panel-head"><h2 id="event-title">Sự kiện trong phiên</h2><span id="event-count" class="hint" hidden></span></header>
                 <p id="empty-events">Chưa có cảnh báo.</p>
                 <ol id="event-list"></ol>
               </section>
@@ -295,6 +310,7 @@
           </nav>
         </section>
       </main>
+      </div>
     </div>
   </div>
 </body>

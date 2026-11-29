@@ -9,6 +9,12 @@ const confirmButton = element('confirmation-submit');
 const confirmationBack = element('confirmation-back');
 const workspace = element('workspace');
 const screens = document.querySelectorAll('[data-screen]');
+const sidebar = element('sidebar');
+const sidebarToggle = element('sidebar-toggle');
+const sidebarScrim = element('sidebar-scrim');
+const sidebarAccount = element('sidebar-account');
+const accountToggle = element('open-account');
+const compactNavigation = window.matchMedia('(max-width: 840px)');
 let registering = false;
 let confirmationEmail = '';
 let confirmationBusy = false;
@@ -46,6 +52,7 @@ function showIdentity(user) {
   element('profile-name').value = name;
   element('me-name').textContent = name || 'Chưa đặt tên';
   element('profile-email').textContent = element('me-email').textContent = user.email;
+  element('sidebar-name').textContent = name || user.email;
   const initial = Array.from(name || user.email.trim())[0]?.toLocaleUpperCase('vi-VN') || '';
   for (const label of document.querySelectorAll('[data-avatar-initial]')) label.textContent = initial;
 }
@@ -88,7 +95,11 @@ function renderRoute() {
     if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  element('open-account').classList.toggle('selected', screen !== 'monitor');
+  element('workspace-title').textContent = route === 'toi' ? 'Tôi' :
+    sidebar.querySelector('.mode [aria-current="page"]')?.textContent.trim() || 'Camera';
+  accountToggle.classList.toggle('selected', route === 'toi');
+  sidebarAccount.open = false;
+  setSidebar(false);
   if (!first) {
     window.scrollTo(0, 0);
     document.querySelector(`[data-screen="${screen}"] h1`).focus({preventScroll: true});
@@ -99,6 +110,37 @@ function renderRoute() {
 }
 
 window.addEventListener('hashchange', renderRoute);
+
+function setSidebar(open, restoreFocus = false) {
+  const expanded = open && compactNavigation.matches;
+  sidebar.classList.toggle('is-open', expanded);
+  sidebarScrim.hidden = !expanded;
+  sidebarToggle.setAttribute('aria-expanded', String(expanded));
+  sidebarToggle.setAttribute('aria-label', expanded ? 'Đóng điều hướng' : 'Mở điều hướng');
+  element('main-content').inert = expanded;
+  if (expanded) (sidebar.querySelector('.mode [aria-current="page"]') || sidebar.querySelector('.mode a')).focus();
+  else if (restoreFocus) sidebarToggle.focus();
+}
+
+sidebarToggle.addEventListener('click', () => setSidebar(!sidebar.classList.contains('is-open')));
+sidebarScrim.addEventListener('click', () => setSidebar(false, true));
+compactNavigation.addEventListener('change', () => setSidebar(false));
+sidebar.addEventListener('click', event => {
+  const link = event.target.closest('a');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  sidebarAccount.open = false;
+  if (sidebar.classList.contains('is-open')) setSidebar(false, link.hash === location.hash);
+});
+document.addEventListener('click', event => {
+  if (!sidebarAccount.contains(event.target)) sidebarAccount.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (sidebarAccount.open) {
+    sidebarAccount.open = false;
+    accountToggle.focus();
+  } else if (sidebar.classList.contains('is-open')) setSidebar(false, true);
+});
 
 function showSignIn(configured) {
   confirmationForm.hidden = true;
