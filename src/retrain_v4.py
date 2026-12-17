@@ -36,12 +36,14 @@ def external(c):
 
 
 def dataset():
+    # Giữ cách chia tập cũ khi bổ sung dữ liệu GMDCSA24.
     original = read_json(safe("reports/v3/clips.json"))
     new = read_json(REPORT/"external.json")
     data = original + new
     if len(data) != 394 or len({c["sha256"] for c in data}) != len(data):
         raise ValueError("Check split or duplicates")
     assert_split(data, related_videos())
+    # Mỗi người của bộ mới chỉ xuất hiện trong một tập.
     for c in new:
         if c["split"] != {"GMD-S1":"train","GMD-S2":"train","GMD-S3":"validation",
                           "GMD-S4":"test"}[c["subject_id"]]:
@@ -50,6 +52,7 @@ def dataset():
 
 
 def cache_for_set(clips):
+    # Dùng điểm khớp đã lưu cho clip v3, lấy điểm theo cấu hình gốc cho clip mới.
     return {c["video_id"]:get_keypoints(c, CONFIG) if external(c) else cache_for(c) for c in clips}
 
 
@@ -58,6 +61,7 @@ def label(c, t, cfg):
         return window_label(c, t, cfg)
     if c["label"] == "No_Fall":
         return 0
+    # Với GMDCSA24, tính nhãn theo thời gian kể từ lúc bắt đầu ngã.
     offset = t-c["onset_s"]
     if .20 <= offset <= 1.45:
         return 1
@@ -80,8 +84,10 @@ def training(clips, cache, cfg):
             keys.append((vid,y))
             n[y] += 1
         counts.append(dict(video_id=vid, label=c["label"], Fall=n[1], No_Fall=n[0]))
+    # Đếm số cửa sổ theo từng cặp video và nhãn để clip dài không lấn át clip ngắn.
     totals = Counter(keys)
     sleep = {c["video_id"] for c in clips if c.get("sleep")}
+    # Tăng trọng số mẫu có cảnh ngủ trước khi cân bằng tổng trọng số hai lớp.
     weights = np.array([(6. if vid in sleep else 1.)/totals[vid,y] for vid,y in keys])
     y = np.asarray(targets)
     for cls in [0,1]:
@@ -100,6 +106,7 @@ def predict(traces, model):
 
 
 def alarms(trace, cfg, threshold):
+    # Dùng cùng quy tắc phát cảnh báo như khi xử lý camera.
     engine = Engine(cfg, threshold=threshold)
     times = []
     prev = None
@@ -125,6 +132,7 @@ def cases(clips, traces, cfg, threshold):
             # GMDCSA provides an action start, not an impact. Do not invent a contact time.
             end = c["onset_s"]+2.25 if external(c) else c["impact_s"]+1.5
             matched = next((t for t in alerts if c["onset_s"]-.25<=t<=end), None)
+        # Chỉ tính báo sai trong những khoảng sinh hoạt bình thường đã gán nhãn.
         false = [t for t in alerts if not fall and any(a<=t<=b for a,b in c["negative"])]
         negative_s = 0 if fall else sum(b-a for a,b in c["negative"])
         result.append(dict(video_id=vid, dataset="GMDCSA24" if external(c) else "VARISHTA",
@@ -141,6 +149,7 @@ def metrics(records):
     positives = sum(r["fall"] for r in records)
     false = sum(r["false"] for r in records)
     other = sum(r["other"] for r in records)
+    # Tách nhóm clip có cảnh ngủ để kiểm tra riêng lỗi nhầm nằm với ngã.
     sleep = [r for r in records if r["sleep"]]
     seconds = sum(r["scored_s"] for r in records)
     return dict(clips=len(records), falls=positives, detected=true, missed=positives-true,
@@ -166,6 +175,7 @@ def evaluate_model(info, model, clips, cache):
     for r,p in zip(points,proba[:,1]):
         r["score"] = float(p)
     details = cases(clips,frames,cfg,info["threshold"])
+    # Đối chiếu mốc báo theo lô với kết quả xử lý lần lượt từng khung.
     for c,r in zip(clips,details):
         vid = c["video_id"]
         scores = {f["t"]:f["score"] for f in frames[vid] if f["score"] is not None}
@@ -194,6 +204,7 @@ def train():
     cache = cache_for_set(train_set+val)
     best = None
     trials = []
+    # Thử hai độ dài cửa sổ, chỉ dùng validation để chọn cấu hình.
     for span in [.9, 1.5]:
         cfg = dict(CONFIG, window_s=span, step_s=.1, min_history_s=.39,
                    confidence=.23, motion_v4=True, max_gap_s=.36)
@@ -203,6 +214,7 @@ def train():
         for name, model in classifiers().items():
             model.fit(x,y,**{model.steps[-1][0]+"__sample_weight":w})
             points, fx, proba = predict(frames,model)
+            # Thử nhiều mức hạ cơ thể và ngưỡng dự đoán trên cùng bộ điểm.
             for drop in [.06,.14,.24]:
                 values = MotionModel.filter(fx,proba,drop)
                 for point,p in zip(points,values[:,1]):
@@ -239,6 +251,7 @@ def train():
 
 def sensitivity_rank(row):
     tp, fp, extra = (int(row[k]) for k in ("detected", "false", "other"))
+    # F2 ưu tiên giảm bỏ sót và tính cả cảnh báo ngoài khoảng chấm.
     f2 = 5*tp / (4*int(row["falls"]) + tp + fp + extra)
     return (int(row["sleep_alerted"]) > 0, -f2, fp, extra, -float(row["threshold"]))
 
@@ -248,6 +261,7 @@ def balanced():
     if ALT_INFO.exists():
         raise ValueError("Frozen sensitivity experiment exists")
     base, _, data = load_v4()
+    # Chọn lại từ bảng validation rồi huấn luyện riêng phiên bản ưu tiên độ nhạy.
     selected = min(rows(REPORT/"validation.csv"), key=sensitivity_rank)
     train_set = [c for c in data if c["split"]=="train"]
     val = [c for c in data if c["split"]=="validation"]
@@ -285,6 +299,7 @@ def load_v4(use_balanced=False):
     info = read_json(ALT_INFO if use_balanced else INFO)
     if not info or info["feature_schema"] != V4_SCHEMA or info["movenet"]["sha256"]!=MODEL["sha256"]:
         raise ValueError("Model v4 chưa sẵn sàng hoặc không khớp đặc trưng")
+    # Xác nhận mã băm của trọng số và các tệp dữ liệu trước khi nạp.
     for path,k in [(artifact,"artifact_sha256"),(SPLIT,"split_sha256"),(REPORT/"external.json","external_sha256"),
                    (safe("reports/v3/clips.json"),"original_sha256")]:
         if sha(path)!=info[k]:
@@ -305,6 +320,7 @@ def test(use_balanced=False):
         summary[name] = {"all":metrics(details), **{source:metrics([r for r in details if r["dataset"]==source])
                                                   for source in ["GMDCSA24","VARISHTA"]}}
         print(name,summary[name]["all"],flush=True)
+    # Lưu kết quả bản thử nghiệm riêng để giữ nguyên báo cáo ban đầu.
     prefix = "balanced_" if use_balanced else ""
     write_rows(REPORT/(prefix+"test_cases.csv"),records)
     write_json(REPORT/(prefix+"test.json"),summary)

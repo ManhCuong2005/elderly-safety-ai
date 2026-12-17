@@ -21,6 +21,7 @@ def annotation(value, duration):
     if label not in {"Fall", "No_Fall", "unknown"} or not reason:
         raise ValueError("Chọn nhãn và ghi căn cứ quan sát")
 
+    # Kiểm tra mốc thời gian trước khi dùng để gán nhãn.
     def seconds(number):
         if type(number) not in (int, float) or not math.isfinite(number) or not 0 <= number <= duration:
             raise ValueError("Thời điểm phải nằm trong video (giây)")
@@ -29,6 +30,7 @@ def annotation(value, duration):
     intervals = value.get("negative", [])
     if not isinstance(intervals, list) or len(intervals) > 100:
         raise ValueError("Danh sách khoảng No_Fall không hợp lệ")
+    # Các khoảng bình thường phải có thứ tự và không chồng nhau.
     negative = []
     for interval in intervals:
         if not isinstance(interval, list) or len(interval) != 2:
@@ -37,6 +39,7 @@ def annotation(value, duration):
         if start >= end or (negative and start < negative[-1][1]):
             raise ValueError("Khoảng No_Fall phải theo thứ tự và không chồng nhau")
         negative.append([start, end])
+    # Đối chiếu thời điểm bắt đầu ngã và thời điểm chạm với các khoảng bình thường.
     if label == "Fall":
         onset, impact = seconds(value.get("onset_s")), seconds(value.get("impact_s"))
         if onset >= impact or any(end > onset and start < impact for start, end in negative):
@@ -53,6 +56,7 @@ def annotation(value, duration):
 def save_annotation(video, value, reviewer):
     if video["status"] == "exclude" or not video["duration_s"]:
         raise ValueError("Clip không thể gán nhãn")
+    # Ngăn gắn nhãn cũ vào video đã bị thay nội dung.
     if sha(safe(video["relative_path"])) != video["sha256"]:
         raise ValueError("Video đã thay đổi. Kiểm kê lại trước khi gán nhãn.")
     data = read_json(ANNOTATIONS, {})
@@ -79,6 +83,7 @@ def inspect(item, subject_map, people, overrides):
     meta_file = path.with_name(f"{person}_Metadata.csv")
     metadata = rows(safe(meta_file.relative_to(ROOT).as_posix()))
     meta = metadata[0] if len(metadata) == 1 else {}
+    # Đối chiếu mã người trong tên tệp với thông tin do nguồn cung cấp.
     known = (person in people and map_row and meta.get("person_id") == person
              and meta.get("activity") == group and meta.get("sensor_file") == map_row["sensor_file"]
              and meta.get("batch_num") == people[person]["batch_num"])
@@ -127,6 +132,7 @@ def inventory():
     with ThreadPoolExecutor(max_workers=3) as pool:
         clips = list(pool.map(lambda item: inspect(item, mapping, people, overrides), videos))
     hashes = {}
+    # Khi tệp trùng nhau, ưu tiên bản rõ mã người và đã xác nhận nhãn.
     def priority(row):
         mark = annotations.get(row["video_id"], {})
         confirmed = mark.get("video_sha256") == row["sha256"] and mark.get("label") in {"Fall", "No_Fall"}
@@ -140,6 +146,7 @@ def inventory():
             clip.update(status="exclude", reason="Trùng byte với bản giữ lại", duplicate_of=duplicate)
             continue
         hashes[clip["sha256"]] = clip["video_id"]
+        # Chỉ đưa vào tập đã duyệt khi khớp cả nội dung, nhãn và mã người.
         mark = annotations.get(clip["video_id"], {})
         if mark.get("video_sha256") == clip["sha256"] and mark.get("label") in {"Fall", "No_Fall"}:
             if clip["subject_id"] != "unknown" and mark.get("subject_id") == clip["subject_id"]:
@@ -190,6 +197,7 @@ def sheet(clip, hz, start=0, end=None, tag=""):
     path = safe(clip["relative_path"])
     thumb = (240, 135)
     samples = []
+    # Lấy các khung trong đoạn cần xem rồi ghép thành bảng ảnh có mốc thời gian.
     for t, image in video_frames(path, hz, rotation_for(clip)):
         if end is not None and t > end:
             break

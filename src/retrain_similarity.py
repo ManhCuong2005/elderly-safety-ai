@@ -13,6 +13,7 @@ def signature(row):
     with Image.open(BASE / (key(row) + ".jpg")) as img:
         w, h = (104, 144) if row["expected_label"] == "Fall" else (70, 90)
         samples = []
+        # Mỗi giây lấy ảnh gần mốc nhất từ bảng ảnh xem trước.
         for t in np.arange(0, ts[-1]+0.01, 1.0):
             idx = int(np.argmin(abs(ts-t)))
             x, y = idx%12*w, idx//12*h
@@ -33,20 +34,24 @@ def compare(items):
     features = np.vstack(data)
     group = np.array(names)
     ok = np.arange(len(names)-4)
+    # Loại các cửa sổ năm giây kéo dài sang video kế tiếp.
     ok = ok[group[ok]==group[ok+4]]
     ss = np.sum(features**2, axis=1)
     pairs = {}
+    # So sánh theo lô để giới hạn bộ nhớ khi tính khoảng cách.
     for start in range(0, len(ok), 96):
         indices = ok[start:start+96]
         dist = np.zeros((len(indices), len(ok)), dtype=np.float32)
         for offset in range(5):
             a, b = indices+offset, ok+offset
             dist += ss[a,None]+ss[b]-2*(features[a]@features[b].T)
+        # Bỏ so sánh một clip với chính nó và các cặp đã xét theo chiều ngược lại.
         dist[group[indices,None] >= group[ok]] = np.inf
         for i, j in zip(*np.where(dist < 5 * features.shape[1] * 12**2)):
             a, b = indices[i], ok[j]
             pair = (group[a],group[b])
             val = max(0, float(dist[i,j])/(5*features.shape[1]))**.5
+            # Giữ đoạn giống nhất của mỗi cặp video để kiểm tra thủ công.
             if pair not in pairs or val < pairs[pair][0]:
                 pairs[pair] = (val, a, b)
     result = []

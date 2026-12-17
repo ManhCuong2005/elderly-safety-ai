@@ -23,6 +23,7 @@ def sequence(dropout=False):
     for i in range(70):
         xy = np.tile([100., 100. + i/3, 1.], (17, 1))
         xy[11:13, 1] += 50
+        # Giả lập mất dấu người đúng lúc ngã.
         if dropout and 30 <= i <= 40:
             xy[:, 2] = 0
         result.append(Observation(i / 10, 200, 300, xy))
@@ -61,12 +62,14 @@ class TrialTests(unittest.TestCase):
         clips = [clip("a", "Fall"), clip("b", "No_Fall")]
         cache = {"a":sequence(True), "b":sequence()}
         frames = scored_frames(clips, CONFIG, cache)
+        # Đối chiếu kết quả tìm ngưỡng với việc phát lại ở từng ngưỡng.
         for threshold, result in zip([.6, .99], score_many(clips, frames, CONFIG, Constant(), [.6, .99])):
             verify_replay(clips, cache, CONFIG, Constant(), threshold, result)
             self.assertEqual(result["events"], 1)
             self.assertEqual(result["missed"], 1)
 
     def test_budget_precedes_recall(self):
+        # Cấu hình ít báo sai được ưu tiên dù phát hiện ít ca hơn.
         safe_choice = dict(false_per_hour=0, false_alarms=0, detected=1, other_unmatched=0,
                            median_latency_s=.5, threshold=.4)
         self.assertLess(rank(safe_choice), rank(dict(safe_choice, detected=5, false_per_hour=10)))

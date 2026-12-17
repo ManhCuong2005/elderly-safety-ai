@@ -35,6 +35,7 @@ def download(item):
     path = safe(name, RAW)
     url = f"https://raw.githubusercontent.com/{REPO}/{REV}/{quote(name)}"
     data = path.read_bytes() if path.exists() else read(url, size)
+    # Git tính mã đối tượng từ cả phần đầu chứa kích thước và nội dung tệp.
     obj = hashlib.sha1(f"blob {size}\0".encode()+data).hexdigest()
     if len(data) != size or obj != item["sha"]:
         raise ValueError("Content mismatch: "+name)
@@ -46,12 +47,14 @@ def download(item):
 def main(demo=False):
     RAW.mkdir(exist_ok=True, parents=True)
     tree = json.loads(read(f"https://api.github.com/repos/{REPO}/git/trees/{REV}?recursive=1", 1000000))
+    # Chỉ chọn video, nhãn và thông tin nguồn của đúng phiên bản đã ghim.
     files = [f for f in tree["tree"] if f["type"] == "blob" and re.fullmatch(
         r"LICENSE|README\.md|Subject [1-4]/(?:ADL|Fall)(?:\.csv|/\d\d\.mp4)", f["path"])]
     total = sum(f["size"] for f in files)
     print("Files",len(files),total,flush=True)
     if tree.get("truncated") or len(files)!=170 or total>2_500_000_000:
         raise ValueError("Unexpected tree")
+    # Chế độ demo chỉ cần năm clip kiểm thử và thông tin nguồn.
     if demo:
         wanted = {"LICENSE", "README.md", "Subject 4/Fall/07.mp4"}
         wanted.update(f"Subject 4/ADL/{num}.mp4" for num in ("08", "10", "15", "16"))
@@ -72,6 +75,7 @@ def main(demo=False):
                 print("Verified",len(results),flush=True)
     if len(results)!=len(files):
         raise RuntimeError("Incomplete. Rerun to resume.")
+    # Giữ nguyên danh sách đầy đủ khi chỉ tải bộ demo.
     if not demo:
         write_rows(REPORT/"downloads.csv", results)
 

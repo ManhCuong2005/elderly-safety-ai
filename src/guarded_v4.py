@@ -13,6 +13,7 @@ def select():
     val = [c for c in data if c["split"] == "validation"]
     cfg = info["config"]
     cache = cache_for_set(val)
+    # Lấy điểm từ bộ phân loại trước bước lọc chuyển động.
     frames = traces_for(val,cache,cfg)
     points, x, proba = predict(frames,model.classifier)
     trials = []
@@ -25,6 +26,7 @@ def select():
             stats = metrics(cases(val,frames,cfg,threshold))
             f1 = 2*stats["detected"]/(stats["falls"]+stats["detected"]+stats["false"]+stats["other"])
             trials.append(dict(min_drop=drop,threshold=threshold,event_f1=f1,**stats))
+    # Ưu tiên cấu hình không báo ở clip có cảnh ngủ, sau đó so F1 theo sự kiện.
     best = min(trials,key=lambda r:(r["sleep_alerted"]>0,-r["event_f1"],r["false"],-r["min_drop"],-r["threshold"]))
     model.min_drop = best["min_drop"]
     info.update(threshold=best["threshold"],selected=best,validation_detected=best["detected"],
@@ -39,6 +41,7 @@ def select():
 
 
 def load_guarded():
+    # Dùng lại trọng số v4-balanced với ngưỡng riêng của v4-motion.
     base, model, data = load_v4(True)
     info = read_json(GUARD)
     if not info or any(info[k]!=base[k] for k in ("artifact_sha256","split_sha256","config","feature_schema")):
@@ -52,6 +55,7 @@ def evaluate():
     clips = [c for c in data if c["split"]=="test"]
     details = evaluate_model(info,model,clips,cache_for_set(clips))
     write_rows(REPORT/"guarded_test_cases.csv",[dict(model="v4-motion",**r) for r in details])
+    # Tính kết quả chung và tách riêng từng nguồn dữ liệu.
     result = {"all":metrics(details),**{s:metrics([r for r in details if r["dataset"]==s])
                                       for s in ["GMDCSA24","VARISHTA"]}}
     write_json(REPORT/"guarded_test.json",{"v4-motion":result})

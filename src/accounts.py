@@ -55,6 +55,7 @@ class Supabase:
             connection.close()
 
     def request(self, method, path, payload=None, *, database=False, prefer=None, token=None):
+        # Chọn khóa Supabase theo loại yêu cầu xác thực hoặc truy cập dữ liệu.
         key = self.secret_key if database else self.publishable_key
         if not key:
             raise AccountError("Máy chủ chưa cấu hình cơ sở dữ liệu tài khoản.")
@@ -83,6 +84,7 @@ class Supabase:
         details = result if isinstance(result, dict) else {}
         code = details.get("error_code") or details.get("code")
         provider_message = details.get("msg") or details.get("message") or details.get("error_description")
+        # Chuẩn hóa mã lỗi trước khi trả thông báo cho giao diện.
         if not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,64}", code):
             code = None
         if database:
@@ -141,6 +143,7 @@ class Supabase:
         self.request("POST", "/auth/v1/resend", {"email": email, "type": "signup"})
 
     def change_password(self, user, current, new):
+        # Đăng nhập lại bằng mật khẩu hiện tại trước khi đổi mật khẩu.
         try:
             result = self.request("POST", "/auth/v1/token?grant_type=password",
                                   {"email": user["email"], "password": current})
@@ -183,6 +186,7 @@ class Supabase:
                                                           "public": False, "allowed_mime_types": ["image/jpeg"],
                                                           "file_size_limit": 256 * 1024})
                 status, bucket = self.storage_request("GET", f"bucket/{AVATAR_BUCKET}")
+            # Chỉ lưu ảnh đại diện trong kho riêng tư.
             if status != 200 or bucket.get("public") is not False:
                 raise AccountError("Chưa thiết lập được kho ảnh đại diện riêng tư.")
             status, _ = self.storage_request("POST", f"object/{AVATAR_BUCKET}/{key}", jpeg)
@@ -214,6 +218,7 @@ class Supabase:
         return {"id": user["id"], "email": user["email"], "name": str(metadata.get("name", ""))[:80]}
 
     def user_rows(self, method, table, user_id, *, payload=None, prefer=None, **query):
+        # Gắn mã người dùng khi thêm bản ghi và dùng mã này để lọc các thao tác khác.
         if method == "POST":
             payload = {**payload, "user_id": user_id}
         else:
@@ -264,6 +269,7 @@ class TelegramLinks:
         except telegram.TelegramError as error:
             if error.status != 400:
                 raise AccountError(str(error), 502) from None
+            # Gửi nội dung chữ nếu Telegram từ chối ảnh.
             logger.warning("Telegram từ chối ảnh cảnh báo. Gửi thông báo chữ thay thế.")
             self.send(chat_id, caption)
             return "sent_text"
@@ -283,6 +289,7 @@ class TelegramLinks:
             self.pending = {key: value for key, value in self.pending.items() if value["expires"] > now}
             if login_id not in self.pending and len(self.pending) >= 128:
                 raise AccountError("Có quá nhiều yêu cầu kết nối Telegram. Vui lòng thử lại sau.", 429)
+            # Tạo mã liên kết Telegram có hiệu lực 10 phút cho phiên đăng nhập.
             code = "camera_" + secrets.token_urlsafe(24)
             self.pending[login_id] = {"code": code, "expires": now + 600, "chat": None}
             return f"https://t.me/{self.bot}?start={code}"
@@ -302,6 +309,7 @@ class TelegramLinks:
                         for update in updates:
                             message = update.get("message", {})
                             text = message.get("text", "").split()
+                            # Ghép lệnh /start với phiên đang chờ theo mã liên kết.
                             if len(text) == 2 and text[0] == "/start" and text[1] in by_code:
                                 pending = by_code[text[1]]
                                 chat = telegram.private_start(message, text[1])
@@ -352,6 +360,7 @@ class AccountAlerts:
 
     def enqueue(self, user_id, *, photo=None, absence_seconds=None):
         try:
+            # Xếp hàng cảnh báo mà không chặn luồng xử lý camera.
             self.pending.put_nowait((user_id, datetime.now(timezone.utc), photo, absence_seconds))
         except Full:
             logger.warning("Hàng đợi cảnh báo đã đầy.")
@@ -401,6 +410,7 @@ class AccountAlerts:
         except AccountError as error:
             logger.warning("Không gửi được cảnh báo Telegram. %s", error)
 
+        # Cập nhật trạng thái gửi trên đúng bản ghi cảnh báo đã lưu.
         if history_status == "saved":
             stored_status = {"sent_text": "sent", "unavailable": "unlinked"}.get(status, status)
             try:
@@ -431,6 +441,7 @@ def avatar_jpeg(content):
             if source.width * source.height > 16_000_000:
                 raise AccountError("Ảnh đại diện vượt quá 16 megapixel.", 413)
             image = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGBA"), (256, 256))
+            # Phủ nền trắng cho vùng trong suốt trước khi xuất JPEG.
             background = Image.new("RGB", image.size, "white")
             background.paste(image, mask=image.getchannel("A"))
             result = io.BytesIO()
@@ -461,6 +472,7 @@ def register_account_routes(app, db, links, stop_sessions):
 
     def end_session():
         login_id = session.get("login_id")
+        # Dừng camera và hủy yêu cầu liên kết khi kết thúc phiên.
         if login_id:
             stop_sessions(login_id)
             if links:
@@ -582,6 +594,7 @@ def register_account_routes(app, db, links, stop_sessions):
                 if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", selected):
                     raise ValueError
                 day = date.fromisoformat(selected)
+                # Đổi đầu ngày theo giờ Việt Nam sang UTC để lọc lịch sử.
                 start = datetime.combine(day, datetime.min.time(), telegram.VN_TIME).astimezone(timezone.utc)
                 end = start + timedelta(days=1)
             except (ValueError, OverflowError):
@@ -624,6 +637,7 @@ def register_account_routes(app, db, links, stop_sessions):
         if action == "check":
             chat = links.check(login_id)
             return jsonify(found=bool(chat), label=chat["label"] if chat else None)
+        # Tránh thay đổi liên kết trong lúc đang gửi cảnh báo cho tài khoản này.
         with links.delivery_lock(session["user"]["id"]):
             if action == "confirm":
                 chat = links.confirm(login_id, lambda found: user_rows("POST", "telegram_links", payload=found))

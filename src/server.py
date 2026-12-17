@@ -35,6 +35,7 @@ ABSENCE_MIN = 10
 ABSENCE_MAX = 3600
 ABSENCE_FRAME_GAP = 2
 logger = logging.getLogger(__name__)
+MODEL_VERSIONS = ("pilot", "v3", "v4", "v4-balanced", "v4-motion", "v5", "v5.1")
 
 
 def reject_external_media(*args):
@@ -69,12 +70,14 @@ class Session:
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def observe_absence(self, state, now):
+        # Ngắt bộ đếm vắng mặt nếu camera gửi khung hình quá thưa.
         if self.last_observed is not None and now - self.last_observed > ABSENCE_FRAME_GAP:
             self.absence_since = None
         self.last_observed = now
         if state in {TRACKING, FALL_WARNING}:
             self.person_seen = True
             self.absence_notified = False
+        # Chỉ đo thời gian vắng mặt sau khi đã thấy người trong phiên này.
         if state != NO_PERSON or not self.person_seen or self.absence_after is None:
             self.absence_since = None
             return None
@@ -92,6 +95,7 @@ class Sessions:
         self.lock = threading.Lock()
         self.closed = threading.Event()
 
+    # Dọn các phiên không gửi khung hình trong thời gian quy định.
     def reap(self):
         while not self.closed.wait(2):
             with self.lock:
@@ -160,6 +164,7 @@ def available_videos(locked_split=None, split_path=SPLIT, frozen_marks=None):
         if not safe(clip["relative_path"]).is_file():
             continue
         mark = annotations.get(clip["video_id"])
+        # Bỏ nhãn cũ nếu nội dung video đã thay đổi.
         if mark and mark["video_sha256"] != clip["sha256"]:
             mark = None
         split = splits.get(clip["video_id"], {})
@@ -177,15 +182,22 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
     pose_lock = threading.Lock()
     upload_lock = threading.Lock()
     settings_lock = threading.Lock()
-    if model_version not in {"pilot", "v3", "v4", "v4-balanced", "v4-motion"}:
+    if model_version not in MODEL_VERSIONS:
         raise ValueError("Unknown model version")
     experimental = model_version != "pilot"
-    family = model_version.split("-")[0]
+    family = "v5" if model_version == "v5.1" else model_version.split("-")[0]
     split_path = safe(f"reports/{family}/split.csv") if experimental else SPLIT
     marks = {} if experimental else None
     try:
+        # Nạp mô hình thử nghiệm cùng bộ nhãn đã chốt của phiên bản đó.
         if experimental:
-            if model_version == "v4-motion":
+            if model_version == "v5.1":
+                from .guarded_v5 import load_v51
+                info, model, clips = load_v51()
+            elif model_version == "v5":
+                from .retrain_v5 import load_v5
+                info, model, clips = load_v5()
+            elif model_version == "v4-motion":
                 from .guarded_v4 import load_guarded
                 info, model, clips = load_guarded()
             elif family == "v4":
@@ -205,6 +217,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
     cfg = info["config"] if info else CONFIG
     threshold = info["threshold"] if info else None
     locked_split = info["split_sha256"] if info else None
+    # Chỉ đối chiếu video với tập train khi tệp chia dữ liệu còn khớp.
     train_hashes = {row["sha256"] for row in rows(split_path) if row["split"] == "train"} if (
         locked_split and split_path.is_file() and sha(split_path) == locked_split) else set()
     pose_path = safe("models/" + MODEL["file"])
@@ -220,6 +233,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
 
     def get_pose():
         nonlocal pose
+        # Khởi tạo MoveNet một lần khi có yêu cầu đầu tiên.
         with pose_lock:
             if pose is None:
                 pose = Pose()
@@ -237,6 +251,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
     def tracked_frame(engine, obs):
         result = web_result(engine, obs)
         # A still can be readable even when the fall tracker lacks enough landmarks.
+        # Chỉ thêm tư thế khi không có cảnh báo té ngã đang hoạt động.
         if posture is not None and result["state"] in (TRACKING, UNCLEAR) and not engine.active:
             result["activity"] = posture(obs)
         return result
@@ -247,6 +262,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
 
     @app.before_request
     def same_origin():
+        # Kiểm tra nguồn của các yêu cầu thay đổi dữ liệu.
         if request.method in {"POST", "DELETE"}:
             origin = request.headers.get("Origin")
             if origin and origin != request.host_url.rstrip("/"):
@@ -326,6 +342,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
         if not info or not pose_ready:
             return jsonify(error="Máy xử lý chưa có đủ model té ngã."), 503
         request.max_content_length = MAX_UPLOAD
+        # Chỉ cho phép phân tích một video tải lên tại một thời điểm.
         if not upload_lock.acquire(blocking=False):
             return jsonify(error="Đang phân tích một video khác. Thử lại khi video đó xử lý xong."), 429
         alarms = []
@@ -354,10 +371,12 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
                     estimator = get_pose()
                     engine = Engine(cfg, model, threshold)
                     trace = []
+                    # Lấy mẫu theo tần số của mô hình và xử lý như khung hình camera.
                     for t, image in sample_frames(container, cfg["sample_hz"], limit_s=MAX_VIDEO_SECONDS):
                         result = tracked_frame(engine, estimator.observe(t, image))
                         trace.append(result)
                         if result["alarm"]:
+                            # Giữ ảnh của lần cảnh báo đầu tiên để gửi kèm thông báo.
                             if not alarms and alerts is not None:
                                 photo = alert_jpeg(image)
                             alarms.append(result["t"])
@@ -429,6 +448,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
         enabled, seconds = values["enabled"], values.get("seconds")
         if type(seconds) is not int or not ABSENCE_MIN <= seconds <= ABSENCE_MAX:
             raise AccountError(f"Nhập số giây từ {ABSENCE_MIN} đến {ABSENCE_MAX}.", 400)
+        # Lưu cài đặt và cập nhật các phiên camera của tài khoản.
         with settings_lock:
             db.user_rows("POST", "camera_settings", user_id,
                          payload={"absence_enabled": enabled, "absence_seconds": seconds},
@@ -446,6 +466,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
     @app.post("/api/frame/<token>")
     def frame(token):
         session = sessions.find(token)
+        # Chỉ phiên đăng nhập đã mở camera mới được gửi khung hình.
         if session is None or session.owner != account_session["login_id"]:
             return jsonify(error="Phiên đã kết thúc. Bấm bắt đầu lại."), 410
         if not session.lock.acquire(blocking=False):
@@ -465,6 +486,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
                 return jsonify(error="Phiên đã hết thời gian chờ."), 410
             session.last_seen = now
             session.last_timestamp = timestamp
+            # Bỏ qua khung hình đến sớm trước khi giải mã JPEG.
             if not session.pace.due(timestamp):
                 return "", 204
             try:
@@ -480,6 +502,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
             if not session.active:
                 return "", 204
             result = tracked_frame(session.engine, obs)
+            # Đưa cảnh báo vào hàng đợi để camera không phải chờ Telegram.
             if alerts is not None:
                 if result["alarm"]:
                     alerts.enqueue(session.user_id, photo=alert_jpeg(image))
@@ -497,6 +520,7 @@ def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
 def safe_clip(clip):
     full = safe(clip["relative_path"])
     base = safe("data/raw/gmdcsa24") if clip["video_id"].startswith("GMDCSA24/") else RAW
+    # Giới hạn tệp được phát trong thư mục video cho phép.
     if not full.is_relative_to(base) or full.suffix.lower() != ".mp4" or not full.is_file():
         abort(404)
     return full
@@ -506,7 +530,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--model-version", choices=["pilot", "v3", "v4", "v4-balanced", "v4-motion"], default="pilot")
+    parser.add_argument("--model-version", choices=MODEL_VERSIONS, default="pilot")
     parser.add_argument("--cert")
     parser.add_argument("--key")
     args = parser.parse_args()

@@ -13,6 +13,7 @@ from .storage import ROOT, atomic, rows, safe, sha, write_rows
 
 
 def metadata(video, cfg):
+    # Gắn kết quả trích khớp với phiên bản video, MoveNet và cách lấy mẫu.
     return {"schema": CACHE_SCHEMA, "video_sha256": video["sha256"], "pose_sha256": MODEL["sha256"],
             "sample_hz": cfg["sample_hz"], "confidence": cfg["confidence"],
             "rotation_override_ccw": rotation_for(video),
@@ -21,6 +22,7 @@ def metadata(video, cfg):
 
 def observe_video(video, cfg, pose):
     path = safe(video["relative_path"])
+    # Mỗi quan sát giữ mốc thời gian gốc để tính vận tốc ở bước sau.
     for t, frame in video_frames(path, cfg["sample_hz"], rotation_for(video)):
         yield pose.observe(t, frame)
 
@@ -29,6 +31,7 @@ def get_keypoints(video, cfg, pose=None, verify=True):
     path = safe(video["relative_path"])
     if verify and sha(path) != video["sha256"]:
         raise ValueError(f"Checksum video đã đổi: {video['video_id']}")
+    # Đổi khóa bộ nhớ đệm khi thay video hoặc cấu hình trích xuất.
     meta = json.dumps(metadata(video, cfg), sort_keys=True)
     key = hashlib.sha256(meta.encode()).hexdigest()[:20]
     cache = safe(f"data/processed/{video['video_id'].replace('/', '_')}_{key}.npz")
@@ -43,6 +46,7 @@ def get_keypoints(video, cfg, pose=None, verify=True):
     observations = list(observe_video(video, cfg, pose))
     if not observations:
         raise ValueError(f"Không có frame có timestamp: {video['video_id']}")
+    # Nén tọa độ và thời gian để các lần train sau không phải chạy lại MoveNet.
     buffer = io.BytesIO()
     np.savez_compressed(
         buffer, metadata=meta, t=[o.t for o in observations], width=[o.width for o in observations],
@@ -61,6 +65,7 @@ def extract(include_review):
         raise ValueError("Chưa có video đủ điều kiện. Chạy Inventory hoặc Confirm trước.")
     stats_path = ROOT / "data/review/pose_coverage.csv"
     stats = {row["video_id"]: row for row in rows(stats_path)}
+    # Thống kê số khung thấy rõ, thấy một phần hoặc không thấy người.
     for video in clips:
         observations = get_keypoints(video, CONFIG, pose)
         counts = Counter(o.state(CONFIG["confidence"]) for o in observations)

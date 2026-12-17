@@ -18,6 +18,7 @@ from src.telegram import TelegramError
 from src.train import load_model, load_split
 
 
+# Mô phỏng Supabase trong bộ nhớ để kiểm thử nhiều tài khoản.
 class SupabaseFixture(Supabase):
     def __init__(self):
         super().__init__("test.supabase.co", "publishable", "secret")
@@ -186,6 +187,7 @@ class AccountTests(unittest.TestCase):
         start = monitor.last_seen
 
         def send(stamp, state, *, alarm=False, frame=jpeg):
+            # Giả lập thời gian và trạng thái từng khung để kiểm tra cảnh báo vắng mặt.
             clock = SimpleNamespace(monotonic=lambda: start + stamp)
             with (patch("src.server.time", clock),
                   patch("src.server.web_result", return_value={"t": stamp, "state": state, "alarm": alarm})):
@@ -241,6 +243,7 @@ class AccountTests(unittest.TestCase):
                 "id": event_id, "occurred_at": timestamp, "telegram_status": "sent",
             })
 
+        # Đặt các sự kiện sát nửa đêm giờ Việt Nam và tạo đủ dữ liệu cho hai trang.
         store("alice", "day-before", "2026-11-25T16:59:59+00:00")
         store("alice", "start", "2026-11-25T17:00:00+00:00")
         for second in range(50):
@@ -409,6 +412,7 @@ class AccountTests(unittest.TestCase):
         received = []
         outgoing = []
 
+        # Mô phỏng bot và ghi nhận người nhận của từng thông báo.
         def fake_bot(token, method, body, *, photo=None):
             if method == "getMe":
                 return {"username": "CameraTestBot"}
@@ -566,6 +570,7 @@ class AccountTests(unittest.TestCase):
         self.db.links["alice"] = {"chat_id": 111}
         original = self.db.user_rows
         alerts = AccountAlerts(self.db, self.links)
+        # Lần lượt gây lỗi khi tạo lịch sử và khi cập nhật trạng thái gửi.
         for failing_method, expected in (("POST", "error"), ("PATCH", "status_error")):
             with self.subTest(failing_method=failing_method):
                 def user_rows(method, table, user_id, **kwargs):

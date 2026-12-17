@@ -50,6 +50,43 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Web -Model
 
 Chọn [clip ngã nghiêng](<data/raw/gmdcsa24/Subject 4/Fall/07.mp4>) hoặc [clip ngồi rồi nằm](<data/raw/gmdcsa24/Subject 4/ADL/15.mp4>). v4-motion phát hiện ngã ở 2,61 giây trong clip thứ nhất và không báo ở clip thứ hai. Trên 87 video, bản thử nghiệm bỏ sót 12/20 ca ngã. [Báo cáo, video mẫu và cách kiểm tra v4](reports/v4/README.md).
 
+### Thử v5.1 trên camera và video
+
+V5.1 dùng lại trọng số Random Forest trong `models/v5` và bộ lọc chuyển động của v5. Cấu hình riêng trong [reports/v5.1](reports/v5.1/classifier.json) yêu cầu một lần đạt ngưỡng 0,60. V5 yêu cầu hai lần liên tiếp đạt 0,80. Cả hai dùng cùng danh sách video huấn luyện.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Web -ModelVersion v5.1
+```
+
+Kiểm tra dòng **Sẵn sàng · thử nghiệm v5.1**. Để đổi phiên bản, nhấn **Ctrl+C** trong cửa sổ chạy máy chủ, chạy lại với `-ModelVersion v5` hoặc `-ModelVersion v4-motion` rồi tải lại trang. Khi thử video bằng tài khoản đã liên kết, ứng dụng có thể lưu lịch sử và gửi Telegram.
+
+Trên 87 video test đã dùng ở các lần thử trước, v5.1 phân loại đúng 74 video (85,06%), báo đúng lúc 12/20 ca ngã và báo nhầm ở 5 video, gồm 1/4 clip có cảnh ngủ. Xem [kết quả từng video](reports/v5.1/test_cases.csv) và [notebook](Danh_gia_mo_hinh.ipynb). Kết quả này chưa được xác nhận trên tập dữ liệu mới.
+
+Với dữ liệu đầy đủ, dùng `Evaluate -ModelVersion v5.1` thay cho `Web -ModelVersion v5.1` để chấm lại. Chỉ dùng `Train -ModelVersion v5.1` khi đã có trọng số v5 và chưa có cấu hình v5.1. Lệnh này chọn ngưỡng trên validation và giữ nguyên các cây đã huấn luyện.
+
+### Thử riêng v5 và quay lại v4-motion
+
+Với mô hình v5 đã lưu, chạy lệnh sau và kiểm tra dòng **Sẵn sàng · thử nghiệm v5**. Camera và **Thử video** dùng chung Random Forest và bộ lọc chuyển động. Thử video có thể lưu lịch sử và gửi Telegram nếu tài khoản đã liên kết.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Web -ModelVersion v5
+```
+
+Để quay lại, nhấn **Ctrl+C** trong cửa sổ chạy máy chủ, chờ lệnh kết thúc rồi chạy lệnh có `-ModelVersion v4-motion` ở trên. Tải lại trang sau khi đổi phiên bản. Bỏ tham số phiên bản sẽ dùng `pilot`.
+
+Chỉ cần huấn luyện khi chưa có v5. Hai lệnh dưới đây cần dữ liệu huấn luyện và điểm khớp đã trích đầy đủ. Bản demo 5 video không đủ để huấn luyện lại.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Train -ModelVersion v5
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Evaluate -ModelVersion v5
+```
+
+V5 dùng cách chia tập của v4, chọn ngưỡng trên validation và kiểm tra thời điểm cảnh báo trên test. Lệnh Train dừng nếu đã có trọng số v5. Lệnh Evaluate đọc mô hình trong `models/v5` và cập nhật kết quả trong `reports/v5`.
+
+Trên cùng 87 video kiểm thử, [v5](reports/v5/test.json) phát hiện đúng thời điểm 3/20 ca ngã và [v4-motion](reports/v4/guarded_test.json) phát hiện 8/20 ca. Mỗi bản báo sai 3 lần trong các đoạn bình thường. Cả hai còn bỏ sót nhiều ca. Đây là kết quả thử nghiệm trên dữ liệu đã dùng để so sánh mô hình trước đó.
+
+### Thử video và xem tư thế
+
 Để thử một video trên máy, mở **Thử video**, chọn MP4 hoặc WebM, rồi bấm **Phân tích video**. Giới hạn mỗi tệp là 128 MiB, 90 giây, 4K và khoảng 60 khung hình/giây. Kết quả cho biết model có cảnh báo hay thiếu dữ liệu tư thế và cho phép bấm mốc để tua. Tệp chỉ được gửi tới máy xử lý localhost. Ứng dụng không đưa tệp vào dữ liệu huấn luyện. Nếu tệp giống byte với một video train, giao diện sẽ báo. Bản cắt hoặc mã hóa lại có thể có checksum khác.
 
 **Đứng, Ngồi, Nằm, Cúi người và Ngồi xổm** là các nhãn phụ dưới khung hình, dùng chung cho Camera và Thử video. Màu xanh đậm đánh dấu tư thế hiện tại. Sau khi phân tích video, chọn một tư thế có mốc thời gian để dừng ở lần đầu nhận diện. Khi có **Nghi té ngã**, viền và cảnh báo chuyển đỏ, không tư thế nào được tô sáng. Mốc bên dưới vẫn cho phép tua lại.

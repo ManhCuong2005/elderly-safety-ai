@@ -16,6 +16,7 @@
 </head>
 <body>
   <a class="skip-link" id="skip-link" href="#account-screen">Đến nội dung chính</a>
+  <!-- Đăng nhập, đăng ký và xác nhận email trước khi vào màn hình chính. -->
   <main id="account-screen" class="auth-shell" tabindex="-1">
     <section class="auth-intro hero" aria-labelledby="auth-title" data-enter>
       <span class="brand"><span class="brand-mark" aria-hidden="true"></span>CameraAI</span>
@@ -110,6 +111,7 @@
           <span class="live-note" id="camera-running" hidden><span class="status-dot" aria-hidden="true"></span>Camera đang bật</span>
         </header>
       <main id="main-content" class="content" tabindex="-1">
+        <!-- Camera trực tiếp và video kiểm thử dùng chung khung theo dõi. -->
         <section id="monitor" class="screen" aria-labelledby="monitor-title" data-screen="monitor" hidden>
           <h1 class="visually-hidden" id="monitor-title" tabindex="-1">Theo dõi té ngã</h1>
           <div class="monitor-grid">
@@ -120,6 +122,7 @@
                   <span class="focus-mark" aria-hidden="true"></span>
                   <span id="placeholder-text">Camera đang tắt</span>
                 </div>
+                <!-- Vẽ khung xương và hiển thị cảnh báo trên lớp phủ của video. -->
                 <video id="video" aria-label="Khung hình theo dõi" playsinline preload="metadata" hidden></video>
                 <canvas id="skeleton" aria-hidden="true"></canvas>
                 <div id="fall-banner" class="fall-banner" role="alert" hidden>
@@ -177,6 +180,7 @@
               <label class="tick"><input type="checkbox" id="show-bones" checked> Hiện khung xương</label>
               <p id="message" class="message viewer-message" role="status" hidden></p>
             </section>
+            <!-- Hiển thị trạng thái và các mốc cảnh báo của phiên hiện tại. -->
             <aside id="session-panel" class="session-panel" aria-label="Thông tin phiên">
               <section class="panel readings" aria-labelledby="session-title">
                 <h2 id="session-title">Trạng thái phiên</h2>
@@ -325,6 +329,7 @@
           </form>
         </section>
 
+        <!-- Lịch sử theo tài khoản, có lọc ngày và phân trang. -->
         <section class="screen history-screen" id="history-screen" aria-labelledby="history-heading" data-screen="lich-su" hidden>
           <a class="back-link" href="#toi"><span class="chevron" aria-hidden="true"></span>Quay lại mục Tôi</a>
           <header class="page-head"><div><h1 id="history-heading" tabindex="-1">Lịch sử cảnh báo</h1><p>Thời gian hiển thị theo giờ Việt Nam (UTC+7).</p></div></header>

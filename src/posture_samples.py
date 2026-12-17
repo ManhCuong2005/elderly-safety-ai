@@ -36,6 +36,7 @@ CHECK = {"Standing": [(3,2,1,8),(3,10,1,10),(3,11,3,11)],
 def samples():
     clips = [c for c in rows(VIDEOS) if c["original_label"] in ("Standing","Sitting")
              and c["subject_id"] in TRAIN_PEOPLE | TEST_PEOPLE and c["status"] != "exclude"]
+    # Gom các mã cùng người trước khi đối chiếu với tập train té ngã.
     groups = connected_people([*clips, *related_videos()])
     main = {groups[c["subject_id"]]: c["split"] for c in load_split()}
     if not all(main[groups[p]] == "train" for p in TRAIN_PEOPLE):
@@ -43,10 +44,12 @@ def samples():
     for c in clips:
         person = c["subject_id"]
         split = "train" if person in TRAIN_PEOPLE else "test"
+        # Lấy mẫu thưa từ các khung đã trích, mỗi ảnh là một mẫu độc lập.
         for obs in cache_for(c)[::5]:
             if 1 <= obs.t <= 25:
                 yield split,groups[person],c["video_id"],c["original_label"],obs
 
+    # Chỉ lấy ảnh nằm trong các khoảng đã gán nhãn tư thế.
     external = {c["video_id"]:c for c in read_json(safe("reports/v4/external.json"))}
     for label, intervals in STILLS.items():
         for actor, num, start, end in intervals + CHECK[label]:
@@ -65,6 +68,7 @@ def samples():
     with path.open(encoding="utf-8",newline="") as f:
         for name, action, *coords in csv.reader(f):
             xyz = np.array(coords, dtype=float).reshape(33,3)
+            # Chọn 17 điểm theo thứ tự MoveNet và thay trục sâu bằng độ tin cậy.
             points = xyz[[0,2,5,7,8,11,12,13,14,15,16,23,24,25,26,27,28]]
             points[:,2] = 1
             size = int(np.ptp(points[:,:2],axis=0).max())
@@ -78,6 +82,7 @@ def samples():
             raise ValueError("Check Zenodo squat images")
         for path in files:
             path = safe(path.name, path.parent)
+            # So mã băm để phát hiện ảnh trùng giữa các tập.
             digest = sha(path)
             if digest in hashes:
                 raise ValueError("Duplicate squat image")

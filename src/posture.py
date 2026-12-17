@@ -25,6 +25,7 @@ def posture_features(obs):
     if not good[TORSO].all() or not np.isfinite(points[5:7]).all() or not np.isfinite(points[11:]).all():
         return None
     xy = points[:, :2].astype(float)
+    # Dùng đoạn nối trung điểm vai và hông làm chuẩn cho kích thước cơ thể.
     trunk = xy[[11, 12]].mean(axis=0) - xy[[5, 6]].mean(axis=0)
     scale = np.linalg.norm(trunk)
     if scale < .018 * max(obs.width, obs.height) or scale == 0:
@@ -36,6 +37,7 @@ def posture_features(obs):
     for hip, knee, ankle in ((11, 13, 15), (12, 14, 16)):
         if min(points[knee,2], points[ankle,2]) < leg_confidence:
             continue
+        # Tính hướng đùi và cẳng chân cho từng bên nhìn rõ.
         thigh, shin = (xy[knee] - xy[hip]) / scale, (xy[ankle] - xy[knee]) / scale
         lengths = np.linalg.norm([thigh, shin], axis=1)
         if min(lengths) < .055 or max(lengths) > 3.5:
@@ -44,6 +46,7 @@ def posture_features(obs):
                      np.dot(thigh, trunk / scale) / lengths[0], np.dot(thigh, shin) / np.prod(lengths)])
     if not legs:
         return None
+    # Gộp các chân hợp lệ rồi đo khoảng cách giữa hai gối và hai cổ chân.
     thigh, shin, hip_cos, knee_cos = np.mean(legs, axis=0)
     kw, aw = [abs(xy[i,0]-xy[i+1,0])/scale if (points[i:i+2,2] >= .14).all() else 0
               for i in (13,15)]
@@ -62,6 +65,7 @@ def plausible(features):
     # A chair is invisible to keypoints. Require leg evidence before showing a squat.
     up, thigh, shin, hip, knee, foot, width = features[:7]
     extended = hip > .92 and knee > .92 and thigh > .4 and foot > .8
+    # Dùng hình học khớp để loại các tư thế không phù hợp với ảnh.
     return {"Bending": up < .8 and foot > .75, "Lying": up < .52 and foot < 1,
             "Sitting": up > .45, "Standing": up > .75 and (extended or (thigh > .35 and foot > 1)),
             "Squatting": up > .42 and thigh < .5 and
@@ -72,6 +76,7 @@ def plausible(features):
 def load_posture():
     try:
         data = read_json(safe(ARTIFACT))
+        # Kiểm tra phiên bản MoveNet và thứ tự các cột trước khi đọc trọng số.
         if (not data or data["movenet_sha256"] != MODEL["sha256"] or data["schema"] != 2
                 or data["features"] != FEATURES or data["classes"] != sorted(LABELS)):
             return None
@@ -87,12 +92,14 @@ def load_posture():
         features = posture_features(obs)
         if features is None:
             return None
+        # Đổi điểm của năm lớp thành xác suất bằng softmax.
         logits = weights @ features + bias
         scores = np.exp(logits - logits.max())
         scores /= scores.sum()
         allowed = plausible(features)
         scores *= [allowed[label] for label in data["classes"]]
         winner = int(scores.argmax())
+        # Nhãn phải đủ điểm gốc và chiếm ưu thế trong các lớp còn phù hợp.
         if scores[winner] >= max(.08, MIN_POSTURE_SCORE * scores.sum()):
             return LABELS[data["classes"][winner]]
         return None
@@ -114,10 +121,12 @@ def train():
     y, x = zip(*usable)
     if set(y) != set(LABELS):
         raise ValueError("Missing training class")
+    # Cân bằng trọng số giữa các tư thế có số mẫu khác nhau.
     model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", C=.3, max_iter=1000,
                                                                random_state=CONFIG["seed"]))
     model.fit(x, y)
     scaler, estimator = model.steps[0][1], model.steps[1][1]
+    # Gộp phép chuẩn hóa vào hệ số để ứng dụng chỉ cần đọc tệp JSON.
     weights = estimator.coef_ / scaler.scale_
     bias = estimator.intercept_ - weights @ scaler.mean_
     if not np.allclose(model.decision_function(x), np.asarray(x) @ weights.T + bias):
@@ -128,6 +137,7 @@ def train():
     classify = load_posture()
     if classify is None:
         raise ValueError("Invalid exported posture model")
+    # Đếm cả những ảnh không đủ thông tin để hiển thị nhãn.
     results = {}
     for key, label in LABELS.items():
         predictions = Counter(classify(obs) or "unknown" for _,_,_,target,obs in test_set if target == key)

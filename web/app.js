@@ -10,6 +10,7 @@ const pen = canvas.getContext('2d');
 const poseButtons = Array.from(document.querySelectorAll('[data-pose]'));
 const capture = document.createElement('canvas');
 const pixels = capture.getContext('2d');
+// Mỗi cặp chỉ số MoveNet xác định một đoạn cần nối khi vẽ khung xương.
 const limbs = [[0, 5], [0, 6], [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
   [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
 let mode = 'camera';
@@ -27,6 +28,7 @@ async function api(url, options) {
   const response = await fetch(url, options);
   if (response.status === 204) return null;
   const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+  // Thông báo cho màn hình tài khoản khi phiên đăng nhập hết hạn.
   if (response.status === 401 && !['/api/account/login', '/api/account/register'].includes(url)) {
     window.dispatchEvent(new Event('account-expired'));
   }
@@ -54,6 +56,7 @@ function showState(text, activity) {
   element('fall-banner').hidden = !warning;
   stage.classList.toggle('warning', warning);
   element('postures').classList.toggle('warning', warning);
+  // Cảnh báo té ngã luôn được hiển thị trước nhãn tư thế.
   const observing = text === 'Đang theo dõi' || text === 'Không nhìn rõ';
   const label = observing && status?.posture_ready ? activity : null;
   const posture = element('posture-value');
@@ -80,6 +83,7 @@ function seekPreview(t) {
 function showPoseTimes(trace = []) {
   let found = false;
   for (const button of poseButtons) {
+    // Dùng lần xuất hiện đầu tiên của mỗi tư thế làm mốc tua video.
     const first = trace.find(frame => frame.activity === button.dataset.pose && !frame.alarm && frame.state !== 'Nghi té ngã');
     button.disabled = !first;
     button.onclick = null;
@@ -162,6 +166,7 @@ function draw() {
   }
   pen.clearRect(0, 0, w, h);
   if (!points || !size || !element('show-bones').checked) return;
+  // Đổi tọa độ chuẩn hóa sang pixel, cộng phần lề do video được căn giữa.
   const coords = points.map(point => point && [
     (w - size[0]) / 2 + point[0] * size[0],
     (h - size[1]) / 2 + point[1] * size[1],
@@ -192,6 +197,7 @@ function stopCamera(text = 'Camera đang tắt', error = false) {
   const run = active;
   active = null;
   opening = 0;
+  // Hủy yêu cầu đang gửi, giải phóng camera và đóng phiên trên máy chủ.
   if (run) {
     run.controller.abort();
     run.stream.getTracks().forEach(track => track.stop());
@@ -223,6 +229,7 @@ async function startCamera() {
     return;
   }
   if (active || opening) return;
+  // Đánh số lần mở để bỏ qua kết quả trả về sau khi đã đổi phiên.
   const attempt = ++viewLoader;
   opening = attempt;
   updateControls();
@@ -291,6 +298,7 @@ function nextFrame(run) {
       clearTimeout(wakeup);
       sendFrame(run, data.mediaTime);
     });
+    // Dùng thời gian phát hiện tại nếu trình duyệt chậm báo khung hình mới.
     const wakeup = setTimeout(() => {
       video.cancelVideoFrameCallback(callback);
       sendFrame(run, video.currentTime);
@@ -304,12 +312,14 @@ async function sendFrame(run, time) {
   if (active !== run) return;
   run.first ??= time;
   const t = time - run.first;
+  // Giới hạn tần số gửi theo cấu hình lấy mẫu của máy chủ.
   if (!video.videoWidth || t - run.lastSent + 0.00001 < 1 / run.hz) {
     nextFrame(run);
     return;
   }
   run.lastSent = t;
   showTimer(t);
+  // Thu nhỏ cạnh dài xuống tối đa 768 pixel trước khi nén JPEG.
   const scale = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight));
   capture.width = Math.round(video.videoWidth * scale);
   capture.height = Math.round(video.videoHeight * scale);
@@ -358,6 +368,7 @@ window.addEventListener('pagehide', () => stopCamera());
 
 function selectMode(next) {
   if (mode === next) return;
+  // Dừng tác vụ của chế độ cũ trước khi dùng lại khung hiển thị.
   if (mode === 'camera') stopCamera();
   uploadRequest?.abort();
   uploadRequest = null;
@@ -481,6 +492,7 @@ element('upload-actions').addEventListener('submit', async event => {
       body: file, signal: controller.signal,
     });
     if (controller.signal.aborted) return;
+    // Giữ kết quả theo thời gian để khi tua video không cần phân tích lại.
     traceData = data;
     showPoseTimes(data.trace);
     uploadFileStatus('Đã phân tích xong');
@@ -505,6 +517,7 @@ element('upload-actions').addEventListener('submit', async event => {
     }[data.history_status] || '';
     telegram.textContent = [delivery, historyWarning].filter(Boolean).join(' ');
     telegram.hidden = !telegram.textContent;
+    // Hiện lưu ý nếu nội dung video trùng với một video huấn luyện.
     element('upload-source').hidden = !data.matches_train;
     clearEvents();
     for (const time of data.alarms) showAlarm(time, true);
@@ -534,6 +547,7 @@ function updateVideoPreview() {
     clock.hidden = false;
   }
   if (!traceData) return;
+  // Tìm nhị phân để lấy mẫu gần nhất tại hoặc trước thời điểm đang phát.
   let lo = 0;
   let hi = traceData.trace.length;
   while (lo < hi) {

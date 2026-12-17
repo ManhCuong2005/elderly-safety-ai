@@ -31,6 +31,7 @@ def read_config():
 
 
 def api(token, method, payload, *, photo=None):
+    # Gửi văn bản bằng JSON và dùng multipart khi có ảnh JPEG.
     if photo is None:
         body = json.dumps(payload).encode("utf-8")
         content_type = "application/json"
@@ -78,6 +79,7 @@ def linked_chat(config):
 def private_start(message, code):
     chat = message.get("chat", {})
     sender = message.get("from", {})
+    # Chỉ nhận mã ghép nối từ cuộc trò chuyện riêng.
     if (message.get("text") == f"/start {code}" and chat.get("type") == "private"
             and not sender.get("is_bot") and type(chat.get("id")) is int and chat["id"] > 0):
         username = chat.get("username", "")
@@ -94,6 +96,7 @@ def pair(config, code):
         chat = private_start(update.get("message", {}), code)
         if chat:
             matches.add(chat["chat_id"])
+    # Yêu cầu mã ghép nối khớp với đúng một cuộc trò chuyện.
     if len(matches) != 1:
         raise TelegramError("Chưa tìm thấy đúng một chat riêng gửi mã ghép.")
     chat_id = matches.pop()

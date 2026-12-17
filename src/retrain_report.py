@@ -4,6 +4,7 @@ import json
 from .storage import atomic, read_json, rows, safe
 
 OUT = safe("reports/v3")
+# Mẫu trang xem lại kết quả v3, dữ liệu được chèn ở bước xuất báo cáo.
 PAGE = r"""<!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CameraAI · Hồ sơ thử nghiệm v3</title>
@@ -94,12 +95,14 @@ draw()
 
 
 if __name__ == "__main__":
+    # Chỉ tạo liên kết phát lại cho các video còn trên máy.
     data = [row for row in rows(OUT/"audit.csv") if safe(row["relative_path"]).is_file()]
     results = read_json(OUT/"test.json")
     test = results["v3"]
     # This page includes editorial conclusions for a single, frozen experiment.
     if test["model_id"] != "v3-c88f60d27164" or results["pilot"]["model_id"] != "pilot-93aa2711b8e0":
         raise ValueError("Update the report narrative for the new models before publishing")
+    # Ghép kết quả từng ca với dòng kiểm kê tương ứng bằng mã video.
     cases = {c["video_id"]:c for c in test["per_video"]}
     for row in data:
         path = safe(row["relative_path"])
@@ -113,5 +116,6 @@ if __name__ == "__main__":
             elif c["alarms_s"]:
                 row["outcome"] = "Báo giả"
     data.sort(key=lambda r:(r["split"] != "test", not r.get("outcome"), r["video_id"]))
+    # Mã hóa dấu nhỏ hơn để nội dung nhãn không đóng thẻ script của báo cáo.
     content = json.dumps(data, ensure_ascii=False).replace("<", r"\u003c")
     atomic(OUT/"index.html", PAGE.replace("__DATA__", content).encode("utf-8"))

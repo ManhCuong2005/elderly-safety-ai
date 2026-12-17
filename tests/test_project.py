@@ -30,6 +30,7 @@ class CausalityTests(unittest.TestCase):
     def test_future_pose_does_not_change_previous_features(self):
         earlier = [standing(i / 10) for i in range(26)]
         short = replay(earlier, CONFIG)
+        # Thêm một khung về sau để kiểm tra các đặc trưng đã tính có bị thay đổi không.
         long = replay(earlier + [standing(2.6, 60)], CONFIG)
         self.assertTrue(any(frame["features"] is not None for frame in short))
         for first, second in zip(short, long):
@@ -153,12 +154,14 @@ class ValidationTests(unittest.TestCase):
         clips = [{"video_id": f"{person}/{label}", "subject_id": person, "recording_id": f"{person}/{label}",
                   "sha256": f"{person}/{label}", "label": label}
                  for person in "abcd" for label in ("Fall", "No_Fall")]
+        # Giả lập hai mã người cùng xuất hiện trong một bản ghi.
         clips[0]["recording_id"] = clips[2]["recording_id"]
         by_person = assign_splits(clips, CONFIG["seed"])
         self.assertEqual(by_person["a"], by_person["b"])
         for clip in clips:
             clip["split"] = by_person[clip["subject_id"]]
         assert_split(clips)
+        # Cố tình tách một clip khỏi nhóm để kiểm tra lỗi rò rỉ dữ liệu.
         clips[0]["split"] = next(part for part in by_person.values() if part != by_person["a"])
         with self.assertRaises(ValueError):
             assert_split(clips)
@@ -265,6 +268,7 @@ class RealVideoTests(unittest.TestCase):
         self.assertEqual(sha(self.path), self.video["sha256"])
         with self.path.open("rb") as stream:
             size = os.fstat(stream.fileno()).st_size
+        # So sánh điểm khớp trích trực tiếp với bản đã lưu.
         fresh = list(observe_video(self.video, self.cfg, Pose()))
         cached = get_keypoints(self.video, self.cfg)
         self.assertEqual(len(fresh), len(cached))
@@ -277,6 +281,7 @@ class RealVideoTests(unittest.TestCase):
             else:
                 self.assertEqual(len(a["features"]), len(SCHEMA))
                 np.testing.assert_allclose(a["features"], b["features"], atol=1e-7, rtol=0, equal_nan=True)
+        # Đối chiếu kết quả API với kết quả chạy ngoại tuyến trên cùng video.
         response = self.client.get("/api/replay", query_string={"id": self.video["video_id"]})
         self.assertEqual(response.status_code, 200)
         expected = replay(fresh, self.cfg, self.model, self.info["threshold"], web=True)

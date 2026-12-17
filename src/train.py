@@ -31,6 +31,7 @@ THRESHOLDS = [round(x / 100, 2) for x in range(5, 100, 5)] + [0.98, 0.99]
 
 
 def eligible(excluded=()):
+    # Chỉ lấy clip đã duyệt và có nhãn khớp với phiên bản video hiện tại.
     confirmed = read_json(ANNOTATIONS, {})
     clips = []
     for video in rows(VIDEOS):
@@ -53,6 +54,7 @@ def connected_people(clips):
             person = parents[person]
         return person
 
+    # Gom các mã người có chung bản ghi hoặc cùng nội dung tệp.
     for field in ("recording_id", "sha256"):
         owner = {}
         for clip in clips:
@@ -66,6 +68,7 @@ def connected_people(clips):
 
 
 def assert_split(clips, related=()):
+    # Mỗi người, bản ghi và video chỉ được thuộc một tập.
     for field in ("subject_id", "recording_id", "sha256", "video_id"):
         mapping = {}
         for clip in clips:
@@ -106,6 +109,7 @@ def assign_splits(clips, seed, test_excluded=(), related=()):
         raise ValueError("Cần thêm người mới có nhãn xác nhận cho test")
     fall_groups = sum("Fall" in labels for labels in group_labels.values())
     minimum = 2 if fall_groups >= 8 and held >= 2 else 1
+    # Thử chia theo nhóm người đến khi mỗi tập có đủ hai lớp.
     for attempt in range(2000):
         rng.shuffle(independents)
         test = [group for group in independents if group in fresh][:held]
@@ -133,6 +137,7 @@ def split(rebuild=False, fresh_test=False):
     inventory()
     fixed = rows(SPLIT)
     policy = read_json(SPLIT_POLICY, {"excluded": [], "test_excluded": []})
+    # Giữ người đã tham gia các lần đánh giá trước ngoài tập test mới.
     if fresh_test:
         if not (rebuild and fixed):
             raise ValueError("FreshTest cần split cũ và cờ Rebuild")
@@ -167,6 +172,7 @@ def load_split():
     entries = rows(SPLIT)
     if not entries:
         raise ValueError("Chưa có split cố định. Chạy Split sau khi xác nhận nhãn.")
+    # Đối chiếu từng dòng đã lưu với nhãn hiện tại trước khi dùng lại cách chia.
     for entry in entries:
         video = current.get(entry["video_id"], {})
         if any(video.get(field) != entry[field]
@@ -186,10 +192,12 @@ def window_label(clip, t, cfg):
     left = t - cfg["window_s"]
     if clip["label"] == "Fall":
         onset, impact = clip["onset_s"], clip["impact_s"]
+        # Đo phần giao giữa cửa sổ quan sát và khoảng từ lúc ngã đến lúc chạm.
         overlap = min(t, impact) - max(left, onset)
         minimum = min(cfg["positive_after_onset_s"], (impact - onset) * 0.75)
         if overlap >= minimum and t <= impact + cfg["positive_after_impact_s"]:
             return 1
+    # Chỉ gán nhãn bình thường khi cả cửa sổ nằm trong khoảng đã duyệt.
     if any(left >= start - 1e-8 and t <= end for start, end in clip["negative"]):
         return 0
     return None
@@ -198,6 +206,7 @@ def window_label(clip, t, cfg):
 def make_windows(clips, cfg, cache):
     x, y, counts = [], [], {}
     windows = []
+    # Khởi tạo lịch sử riêng cho từng video để không nối chuyển động giữa hai clip.
     for clip in clips:
         engine = Engine(cfg)
         examples = Counter()
@@ -238,12 +247,14 @@ def score_events(clips, traces, cfg):
         matched = None
         if clip["label"] == "Fall":
             total["events"] += 1
+            # Mỗi ca ngã chỉ tính một lần, lấy cảnh báo đầu tiên trong khoảng cho phép.
             matched = next((t for t in alarms if onset - cfg["match_before_s"] <= t
                             <= impact + cfg["match_after_impact_s"]), None)
             if matched is None:
                 mistakes.append({"video_id": clip["video_id"], "relative_path": clip["relative_path"],
                                  "issue": "missed_fall", "timestamp_s": onset})
             else:
+                # Độ trễ âm nghĩa là cảnh báo xuất hiện trước mốc chạm.
                 delays.append(matched - impact)
         false = [t for t in alarms if clip["label"] == "No_Fall"
                  and any(start <= t <= end for start, end in intervals)]
@@ -254,6 +265,7 @@ def score_events(clips, traces, cfg):
             if t != matched and t not in false:
                 mistakes.append({"video_id": clip["video_id"], "relative_path": clip["relative_path"],
                                  "issue": "unmatched_outside_scored_adl", "timestamp_s": t})
+        # Tính thời lượng mất dấu theo khoảng cách thời gian giữa các khung.
         lost = Counter()
         duration = float(clip["duration_s"])
         for index, frame in enumerate(trace):
@@ -288,6 +300,7 @@ def evaluation(clips, cache, cfg, classifier, threshold):
 
 
 def compare_validation(clips, cache, cfg, candidates):
+    # Trích đặc trưng một lần để các mô hình cùng dùng một đầu vào.
     feature_frames = {}
     for clip in clips:
         key = clip["video_id"]
@@ -301,6 +314,7 @@ def compare_validation(clips, cache, cfg, candidates):
             if features:
                 times, x = zip(*features)
                 scores[key] = dict(zip(times, model.predict_proba(np.stack(x))[:, 1].tolist()))
+        # Dùng lại điểm dự đoán và chạy lại quy tắc cảnh báo ở từng ngưỡng.
         for threshold in THRESHOLDS:
             traces = {key: replay(cache[key], cfg, threshold=threshold, probabilities=probabilities)
                       for key, probabilities in scores.items()}
@@ -317,6 +331,7 @@ def rank(result):
 
 
 def training_snapshot(clips):
+    # Tạo dấu vân tay cho dữ liệu để phát hiện thay đổi nhãn sau khi train.
     values = [{key: clip[key] for key in ("video_id", "split", "sha256", "label", "onset_s",
                                          "impact_s", "negative")} for clip in clips if clip["split"] != "test"]
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
@@ -329,6 +344,7 @@ def train():
     cfg = CONFIG
     cache = {c["video_id"]: get_keypoints(c, cfg) for c in training + validation}
     x, y, counts = make_windows(training, cfg, cache)
+    # So sánh Logistic Regression và Random Forest trên cùng tập huấn luyện.
     candidates = {
         "Logistic Regression": make_pipeline(SimpleImputer(keep_empty_features=True), StandardScaler(),
                                               LogisticRegression(class_weight="balanced", random_state=cfg["seed"])),
@@ -341,6 +357,7 @@ def train():
     results = compare_validation(validation, cache, cfg, candidates)
     if not results[0]["negative_s"]:
         raise ValueError("Validation cần khoảng No_Fall đã xác nhận")
+    # Quy số báo sai cho phép mỗi giờ về thời lượng bình thường của tập validation.
     allowed = int(FALSE_ALARMS_TARGET * results[0]["negative_s"] / 3600)
     if not any(r["detected"] and r["false_alarms"] <= allowed for r in results):
         # Apply one common observed count budget when minutes of ADL make the hourly target too coarse.
@@ -352,6 +369,7 @@ def train():
         if result is None:
             name = list(candidates)[i]
             best[i] = min((r for r in results if r["classifier"] == name), key=lambda r: (r["false_alarms"], rank(r)))
+    # Chọn cấu hình tốt nhất trong số các cấu hình đạt giới hạn báo sai.
     selected = min(within, key=rank)
     chosen = selected["classifier"]
     buffer = io.BytesIO()
@@ -392,6 +410,7 @@ def load_model():
     info = read_json(MODEL_INFO)
     if info is None or not ARTIFACT.exists():
         return None, None
+    # Kiểm tra trọng số và thứ tự đặc trưng trước khi nạp bộ phân loại.
     if (info["movenet"]["sha256"] != MODEL["sha256"] or info["feature_schema"] != SCHEMA
             or sha(safe("models/classifier.joblib")) != info["artifact_sha256"]):
         raise ValueError("Model đã lưu không khớp trọng số hoặc schema")
@@ -403,6 +422,7 @@ def evaluate():
     info, model = load_model()
     if info is None:
         raise ValueError("Chưa có model. Chạy Train sau khi chốt validation.")
+    # Chỉ chấm test khi dữ liệu và cách chia tập vẫn khớp với lần huấn luyện.
     if sha(SPLIT) != info["split_sha256"] or training_snapshot(clips) != info["training_snapshot"]:
         raise ValueError("Split hoặc nhãn train/validation đã đổi sau khi chốt model")
     test = [c for c in clips if c["split"] == "test"]

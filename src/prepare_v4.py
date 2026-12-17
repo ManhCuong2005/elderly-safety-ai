@@ -11,6 +11,7 @@ POSE = None
 
 
 def onset_for(note):
+    # Tìm mốc bắt đầu ngã trong cùng một mục nhãn để tránh đọc nhầm mốc ngồi.
     start = re.search(r"Fall(?:ing)?\s*\([^;,\[]*\[\s*([\d.]+)", note, re.I)
     if start:
         return float(start[1])
@@ -27,6 +28,7 @@ def build_clip(item):
     folder, activity, filename = name.split("/")
     actor = int(folder[-1])
     path = safe(name, RAW)
+    # Ghép tên MP4 với đúng một dòng chú thích của người tham gia.
     with safe(f"{folder}/{activity}.csv", RAW).open(encoding="utf-8-sig", newline="") as f:
         records = [r for r in csv.reader(f) if r and r[0].strip().lower() == filename.lower()]
     if len(records) != 1:
@@ -42,6 +44,7 @@ def build_clip(item):
         if not 0 <= onset < duration:
             raise ValueError((name, onset, duration))
     vid = f"GMDCSA24/S{actor}/{activity}/{filename[:-4]}"
+    # Chia theo người để một người không xuất hiện ở nhiều tập.
     clip = dict(**meta, video_id=vid, relative_path=path.relative_to(ROOT).as_posix(),
                 subject_id=f"GMD-S{actor}", sha256=item["sha256"], recording_id=vid,
                 original_label=activity, label="Fall" if fall else "No_Fall",
@@ -49,9 +52,11 @@ def build_clip(item):
                 note=note, onset_s=onset, impact_s=None, negative=[] if fall else [[0.,duration]],
                 sleep=bool(not fall and "sleep" in note.lower()),
                 source_label="GMDCSA24", source=item["source"])
+    # Mỗi tiến trình chỉ khởi tạo MoveNet một lần cho các clip được giao.
     if POSE is None:
         POSE = Pose()
     obs = get_keypoints(clip, CONFIG, POSE)
+    # Phát hiện trường hợp quá trình đọc video dừng sớm.
     if abs(obs[-1].t-duration) > .6:
         raise ValueError((name, duration, obs[-1].t))
     clip["frames"] = len(obs)

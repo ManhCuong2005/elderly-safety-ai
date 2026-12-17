@@ -17,9 +17,11 @@ def motion_features(samples, original, scale, hip, shoulder, times):
     later, earlier = np.where((duration >= .19) & (duration <= .55))
     if not len(later):
         return None
+    # Đo độ hạ của vai và hông theo chiều dài thân, trục y hướng xuống.
     y = np.column_stack([hip[:,1], shoulder[:,1]]) / scale
     drops = y[later] - y[earlier]
     rate = drops / (times[later]-times[earlier])[:,None]
+    # Lấy mức hạ nhỏ hơn để cả vai và hông đều phải đi xuống.
     joint = np.minimum(drops[:,0], drops[:,1])
     robust_drop = np.median(y[-2:],axis=0) - np.min((y[1:]+y[:-1])/2,axis=0)
     angles = np.array([b.angle for b in samples])/90
@@ -30,6 +32,7 @@ def motion_features(samples, original, scale, hip, shoulder, times):
               (hip[-1,1]-shoulder[-1,1])/scale,
               np.mean(rate[later==later.max()]), original[1]-original[0],
               (hip[0,1]-shoulder[0,1])/scale]
+    # Nối đặc trưng mới sau các cột cũ theo thứ tự V4_SCHEMA.
     return np.concatenate((original, extras))
 
 
@@ -49,6 +52,7 @@ class MotionModel:
         scores = scores.copy()
         # A static horizontal body, or reclining shoulders while the pelvis
         # stays supported, is insufficient evidence of a fall.
+        # Cột 13 đo mức hạ đồng thời, cột 16 đo mức hạ trung bình của thân.
         keep = (data[:,13] >= min_drop) & (data[:,16] >= .18)
         scores[~keep] = [1., 0.]
         return scores

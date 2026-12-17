@@ -23,6 +23,7 @@ class Observation:
     points: np.ndarray
 
     def state(self, confidence):
+        # Chỉ coi thân người là nhìn rõ khi cả hai vai và hai hông đủ tin cậy.
         good = self.points[:, 2] >= confidence
         if good[TORSO].all():
             return "visible"
@@ -34,6 +35,7 @@ class Pose:
         path = safe("models/" + MODEL["file"])
         if not path.is_file() or sha(path) != MODEL["sha256"]:
             raise ValueError("Thiếu MoveNet hoặc checksum trọng số sai. Chạy bước Model.")
+        # Các phiên camera và thử video dùng chung một bộ suy luận MoveNet.
         self.lock = threading.Lock()
         self.model = Interpreter(model_path=str(path), num_threads=2)
         self.model.allocate_tensors()
@@ -44,6 +46,7 @@ class Pose:
 
     def observe(self, t, image):
         width, height = image.size
+        # Giữ tỷ lệ ảnh và đệm hai bên hoặc trên dưới để vừa khung 192 × 192.
         scale = 192 / max(width, height)
         w, h = max(1, round(width * scale)), max(1, round(height * scale))
         left, top = (192 - w) // 2, (192 - h) // 2
@@ -51,9 +54,13 @@ class Pose:
         input_image.paste(image.convert("RGB").resize((w, h), Image.Resampling.BILINEAR), (left, top))
         tensor = np.asarray(input_image)[None]
         with self.lock:
+            # Đưa ảnh đã tiền xử lý vào tensor đầu vào.
             self.model.set_tensor(self.input["index"], tensor)
+            # Chạy MoveNet trên một khung hình.
             self.model.invoke()
+            # Đọc 17 điểm khớp, mỗi điểm gồm y, x và độ tin cậy.
             y, x, confidence = self.model.get_tensor(self.output).reshape(17, 3).T
+        # Bỏ phần đệm và đổi tọa độ về pixel của ảnh gốc.
         px, py = (x * 192 - left) * width / w, (y * 192 - top) * height / h
         inside = (px >= 0) & (px < width) & (py >= 0) & (py < height)
         return Observation(t, width, height, np.column_stack((px, py, confidence * inside)))
@@ -69,6 +76,7 @@ class Cadence:
             self.next = t
         if t + 1e-8 < self.next:
             return False
+        # Bỏ qua các mốc đã lỡ để không xử lý bù cùng một khung nhiều lần.
         self.next += self.period * (1 + max(0, math.floor((t + 1e-8 - self.next) / self.period)))
         return True
 
@@ -88,6 +96,7 @@ def sample_frames(container, hz, rotation_override=None, limit_s=None):
             raise ValueError("Frame thiếu PTS")
         if origin is None:
             origin = frame.time
+        # Quy thời gian về đầu video để khớp với thanh tua trên giao diện.
         t = frame.time - origin
         if limit_s is not None and (index >= 61 * limit_s or t > limit_s
                                     or frame.width * frame.height > 3840 * 2160):
@@ -98,6 +107,7 @@ def sample_frames(container, hz, rotation_override=None, limit_s=None):
         if not clock.due(t):
             continue
         image = frame.to_image()
+        # Ưu tiên góc xoay đã kiểm tra thủ công nếu có.
         rotation = frame.rotation % 360 if rotation_override is None else rotation_override
         if rotation:
             image = image.rotate(rotation, expand=True)

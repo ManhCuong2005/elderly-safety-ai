@@ -4,5 +4,6 @@
 /reports/v3/clips.json -text
 /reports/v4/split.csv -text
 /reports/v4/external.json -text
+/reports/v5/split.csv -text
 *.joblib binary
 *.tflite binary

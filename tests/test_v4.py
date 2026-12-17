@@ -23,6 +23,7 @@ class MotionTests(unittest.TestCase):
             engine = Engine(dict(CONFIG,window_s=1.5,min_history_s=.39,motion_v4=True,step_s=.1))
             for i in range(8):
                 points = np.tile([125.,165.,1.],(17,1))
+                # Thay đổi tọa độ vai và hông để mô phỏng nằm yên, ngả lưng và hạ người.
                 points[[11,12],:2] = [125,165+(10*i if mode=="drop" else 0)]
                 points[[5,6],:2] = {"drop":[125,85+10*i],"lie":[205,165],
                                      "recline":[125+10*i,85+10*i]}[mode]
@@ -30,6 +31,7 @@ class MotionTests(unittest.TestCase):
             return frame["features"]
         x = np.stack([features(k) for k in ("lie","recline","drop")])
         self.assertEqual(x.shape,(3,len(V4_SCHEMA)))
+        # Cho ba trường hợp cùng điểm đầu vào để kiểm tra riêng bộ lọc chuyển động.
         scores = MotionModel.filter(x,np.tile([0.,1.],(3,1)),.30)
         np.testing.assert_array_equal(scores[:,1],[0.,0.,1.])
 
@@ -54,6 +56,7 @@ class MotionTests(unittest.TestCase):
         status = client.get("/api/status").json
         self.assertTrue(status["ready"],status["message"])
         self.assertEqual(status["model_id"],info["model_id"])
+        # Kiểm tra phiên camera dùng đúng ngưỡng điểm và độ hạ của mô hình.
         token = client.post("/api/session").json["token"]
         engine = app.extensions["sessions"].find(token).engine
         self.assertEqual(engine.threshold,info["threshold"])
@@ -62,6 +65,7 @@ class MotionTests(unittest.TestCase):
         videos = {v["video_id"]:v for v in client.get("/api/videos").json}
         self.assertTrue(all(safe(v["relative_path"]).is_file() for v in videos.values()))
         self.assertEqual(len({c["sha256"] for c in clips}),len(clips))
+        # Thử cả cảnh ngủ và cảnh ngã trên các video thuộc tập test.
         targets = [c for c in clips if c["split"]=="test" and
                    (c.get("sleep") or c["video_id"]=="GMDCSA24/S4/Fall/07")]
         self.assertEqual(len(targets),5)
@@ -80,5 +84,6 @@ class MotionTests(unittest.TestCase):
                 self.assertFalse(any(f.get("activity") for f in result["trace"] if f["alarm"]))
                 if clip["video_id"].endswith("/ADL/15"):
                     self.assertIn("Nằm", [f.get("activity") for f in result["trace"]])
+                # So sánh từng khung giữa video tải lên và bản phát lại từ thư viện.
                 playback = client.get("/api/replay",query_string={"id":clip["video_id"]}).json
                 self.assertEqual(result["trace"],playback["trace"])

@@ -44,6 +44,7 @@ NOTES = {
 
 def review_decisions():
     decisions = {}
+    # Ghép kết quả từ các đợt duyệt clip theo mã rút gọn.
     for file in sorted(OUT.glob("*-review-*.txt")):
         for line in file.read_text(encoding="utf-8-sig").splitlines():
             if not line.strip() or line.startswith("#"):
@@ -59,6 +60,7 @@ def marked(row, decision, previous):
     kind = decision[0]
     if kind in NOTES:
         return None, NOTES[kind]
+    # Chỉ dùng lại nhãn cũ khi quyết định duyệt cho phép.
     if kind == "prior":
         if previous["video_sha256"] != row["sha256"] or previous["subject_id"] != row["subject_id"]:
             raise ValueError(row["video_id"])
@@ -78,6 +80,7 @@ def marked(row, decision, previous):
 
 def cache_for(row):
     path = BASE / (key(row) + ".npz")
+    # Đối chiếu thông tin trích xuất trước khi dùng lại điểm khớp đã lưu.
     with np.load(path, allow_pickle=False) as arr:
         if json.loads(str(arr["metadata"])) != metadata(row, CONFIG):
             raise ValueError(f"Stale scan for {row['video_id']}")
@@ -91,6 +94,7 @@ def prepare():
     history = rows(SPLIT) + rows(safe("reports/pilot_01/split.csv"))
     related = related_videos()
     groups = connected_people(related)
+    # Để riêng toàn bộ nhóm người từng xuất hiện trong các tập test cũ.
     blocked = {groups[r["subject_id"]] for r in history if r["split"] == "test"}
     known = {r["subject_id"] for r in history}
     selected, inventory = [], []
@@ -111,6 +115,7 @@ def prepare():
         item["frames"] = len(obs)
         item["visible_pct"] = round(100 * sum(o.state(CONFIG["confidence"]) == "visible"
                                                for o in obs) / len(obs), 2)
+        # Ghi lý do loại clip chưa rõ thay vì tự gán nhãn bình thường.
         mark, source = marked(row, decisions.pop(code), old.get(vid))
         if not mark:
             item.update(decision="uncertain", reason=source)
@@ -162,6 +167,7 @@ def samples(clips, cache, cfg):
     per_class = Counter(y for vid, y in totals)
     if set(per_class) != {0, 1}:
         raise ValueError("Missing training class")
+    # Chia đều trọng số cho hai lớp rồi cho từng video trong mỗi lớp.
     weights = [len(labels)/(2 * per_class[y] * totals[vid, y]) for vid, y in names]
     return np.stack(features), np.array(labels), np.array(weights), counts
 
@@ -171,6 +177,7 @@ def metric(result):
     p = hits/(hits+fp) if hits+fp else None
     n = hits + misses
     r = hits / n
+    # Tính khoảng tin cậy Wilson 95% cho tỷ lệ phát hiện ngã.
     z = 1.959964
     a, b = r + z*z/(2*n), z*math.sqrt(r*(1-r)/n + z*z/(4*n*n))
     return {**result, "precision": p, "f1": 2*hits/(2*hits+misses+fp),
@@ -209,6 +216,7 @@ def score_many(clips, frames, cfg, model, thresholds):
 def rank(row):
     rate = row["false_per_hour"]
     delay = row["median_latency_s"]
+    # Ưu tiên giới hạn một báo sai mỗi giờ trước khi so số ca phát hiện.
     return (rate > 1, rate if rate > 1 else 0, -row["detected"], row["false_alarms"],
             row["other_unmatched"], delay if delay is not None else math.inf,
             abs(row["threshold"] - 0.5))
@@ -238,6 +246,7 @@ def fit():
     val = [c for c in clips if c["split"] == "validation"]
     cache = {c["video_id"]:cache_for(c) for c in train+val}
     choice, best, runs = None, None, []
+    # Thử các độ dài cửa sổ và khoảng cách giữa hai lần dự đoán.
     for span, step in [(2., .25), (2., .1), (1., .1)]:
         cfg = dict(CONFIG, step_s=step, window_s=span)
         x, y, weights, counts = samples(train, cache, cfg)
@@ -265,6 +274,7 @@ def fit():
                     best, choice = row, (model, cfg, counts, res)
         print("validation", span, step, len(runs), flush=True)
     model, cfg, counts, result = choice
+    # Kiểm tra cấu hình đã chọn bằng cách phát lại tuần tự từng khung.
     verify_replay(val, cache, cfg, model, best["threshold"], result)
     buf = io.BytesIO()
     joblib.dump(model, buf, compress=3)
@@ -288,6 +298,7 @@ def load_frozen():
     info = read_json(OUT/"classifier.json")
     if not info or info["movenet"]["sha256"] != MODEL["sha256"] or info["feature_schema"] != SCHEMA:
         raise ValueError("Model v3 chưa sẵn sàng hoặc không khớp đặc trưng.")
+    # Kiểm tra cả mô hình, danh sách clip và cách chia tập đã chốt.
     for path, field in [(ART/"classifier.joblib", "artifact_sha256"),
                         (OUT/"clips.json","clips_sha256"), (OUT/"split.csv","split_sha256")]:
         if sha(path) != info[field]:
@@ -301,6 +312,7 @@ def evaluate():
     cache = {c["video_id"]:cache_for(c) for c in test}
     baseline = load_model()
     results = {}
+    # So sánh v3 và pilot trên cùng video kiểm thử.
     for label, (run, model) in [("v3", (info, candidate)),
                                 ("pilot", baseline)]:
         cfg, threshold = run["config"], run["threshold"]

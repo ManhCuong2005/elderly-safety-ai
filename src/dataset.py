@@ -40,6 +40,7 @@ FIELDS = ["relative_path", "source", "original_name", "size_bytes", "sha256",
 def request(action, extra="", params=None, start=0):
     query = urlencode({"datasetVersionNumber": VERSION, **(params or {})})
     req = Request(f"{API}/{action}/{SLUG}{extra}?{query}")
+    # Ưu tiên thông tin đăng nhập Kaggle từ biến môi trường.
     token = os.getenv("KAGGLE_API_TOKEN")
     username, key = os.getenv("KAGGLE_USERNAME"), os.getenv("KAGGLE_KEY")
     if not token:
@@ -63,6 +64,7 @@ def catalog():
     seen = set()
     records = []
     token = ""
+    # Đọc lần lượt các trang cho đến khi Kaggle hết mã trang tiếp theo.
     while True:
         with request("list", params={"pageSize": 200, "pageToken": token}) as response:
             page = json.load(response)
@@ -101,6 +103,7 @@ def fetch(item, old, run):
     receipt = safe(".cache/downloads/" + name + ".json")
     pending = read_json(receipt)
     historic = old.get(relative) or pending
+    # Kiểm tra tệp có sẵn trước khi quyết định tải lại.
     if path.exists():
         digest = sha(path)
         if path.stat().st_size != size or (historic and historic["sha256"] != digest):
@@ -108,6 +111,7 @@ def fetch(item, old, run):
         if historic:
             return historic
         return dict(zip(FIELDS, (relative, SOURCE, name, size, digest, VERSION, "no", "")))
+    # Lưu phần đã tải vào tệp tạm để có thể tiếp tục sau khi mất mạng.
     part = safe(".cache/downloads/" + name + ".part")
     part.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(3):
@@ -137,6 +141,7 @@ def transfer(name, part, size):
         with request("download", "/" + quote(name, safe=""), start=start) as response:
             if response.headers.get_content_type() == "text/html":
                 raise ValueError(f"Kaggle trả về trang web thay file: {name}")
+            # Chỉ ghi nối khi máy chủ trả đúng dải byte đã yêu cầu.
             resume = response.status == 206
             if resume and not response.headers.get("Content-Range", "").startswith(f"bytes {start}-"):
                 raise ValueError(f"Kaggle trả sai khoảng byte: {name}")
@@ -156,6 +161,7 @@ def transfer(name, part, size):
 def download_lock():
     import msvcrt
 
+    # Khóa phiên tải để hai tiến trình không cùng ghi danh sách tệp.
     with safe(".cache/dataset-download.lock").open("a+b") as lock:
         lock.seek(0)
         try:
@@ -178,6 +184,7 @@ def download(all_videos=False, clip_ids=()):
     if set(clip_ids) - available:
         raise ValueError(f"Clip không có trong danh mục: {sorted(set(clip_ids) - available)}")
     old = {item["relative_path"]: item for item in rows(MANIFEST)}
+    # Ước tính dung lượng còn thiếu và chừa thêm chỗ cho tệp tạm.
     needed = sum(int(item["totalBytes"]) for item in selected if not safe(item["name"], RAW).exists())
     free = shutil.disk_usage(ROOT).free
     print(f"Dung lượng trống {free:,} byte. Cần tối đa {needed:,} byte cho đợt tải theo file.", flush=True)
@@ -201,6 +208,7 @@ def download(all_videos=False, clip_ids=()):
             except (OSError, URLError) as error:
                 failures.append((futures[future], type(error).__name__))
             else:
+                # Lưu tiến độ sau mỗi tệp tải thành công.
                 old[record["relative_path"]] = record
                 write_rows(MANIFEST, sorted(old.values(), key=lambda row: row["relative_path"]), FIELDS)
                 print(record["original_name"], flush=True)

@@ -7,6 +7,7 @@ function Assert-ProjectPath([string]$Path) {
     if ($full -ne $ProjectRoot -and !$full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Path outside project: $full"
     }
+    # Kiểm tra từng thư mục cha để tránh đi qua liên kết ra ngoài dự án.
     for ($part = $full; $part; $part = [IO.Path]::GetDirectoryName($part)) {
         $entry = Get-Item -Force -LiteralPath $part -ErrorAction SilentlyContinue
         if ($entry -and ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -15,6 +16,7 @@ function Assert-ProjectPath([string]$Path) {
     }
 }
 Assert-ProjectPath $ProjectRoot
+# Đặt thư mục tạm và bộ nhớ đệm của các công cụ trong dự án.
 $localPaths = @{
     TEMP='.tmp'; TMP='.tmp'; TMPDIR='.tmp'; PIP_CACHE_DIR='.cache/pip'
     PYTHONPYCACHEPREFIX='.cache/pycache'; KAGGLE_CONFIG_DIR='.secrets'
@@ -29,6 +31,7 @@ foreach ($dir in @('.tools','.venv','.cache','.secrets','.tmp')) {
     Assert-ProjectPath $path
     [IO.Directory]::CreateDirectory($path) | Out-Null
 }
+# Chỉ đặt biến môi trường cho tiến trình hiện tại và các tiến trình con.
 foreach ($variableName in $localPaths.Keys) {
     $localPath = Join-Path $ProjectRoot $localPaths[$variableName]
     Assert-ProjectPath $localPath

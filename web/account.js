@@ -78,17 +78,20 @@ function renderRoute() {
     return;
   }
   if (!['camera', 'thu-video', 'toi', 'tai-khoan', 'cai-dat-camera', 'lich-su'].includes(route)) route = 'camera';
+  // Chế độ thử video chỉ khả dụng khi truy cập tại máy chạy ứng dụng.
   if (route === 'thu-video' && status?.local === false) {
     route = 'camera';
     history.replaceState(null, '', '#camera');
   }
   if (route === currentRoute) return;
   const first = currentRoute === undefined;
+  // Hủy tải dữ liệu và dọn hiệu ứng khi rời trang lịch sử.
   if (currentRoute === 'lich-su') {
     historyRequest?.abort();
     historyMotion?.revert();
   }
   currentRoute = route;
+  // Camera và thử video dùng chung màn hình theo dõi.
   const screen = route === 'camera' || route === 'thu-video' ? 'monitor' : route;
   for (const view of screens) view.hidden = view.dataset.screen !== screen;
   poseMotion?.revert();
@@ -180,6 +183,7 @@ function postAccount(action, body) {
 
 function updateResendButton() {
   clearTimeout(resendTimer);
+  // Tính lại thời gian chờ theo đồng hồ để tránh đếm sai khi tab chạy nền.
   const seconds = Math.max(0, Math.ceil((resendAfter - Date.now()) / 1000));
   resendButton.disabled = confirmationBusy || seconds > 0;
   resendButton.textContent = seconds ? `Gửi lại sau ${seconds} giây` : 'Gửi lại mã';
@@ -217,6 +221,7 @@ accountForm.addEventListener('submit', async event => {
       email, password: passwordInput.value, name: element('account-name').value,
     });
     passwordInput.value = '';
+    // Chuyển sang bước nhập mã nếu tài khoản cần xác nhận email.
     if (data.confirmation_required) showConfirmation(email, 60);
     else showMonitor(data.user);
   } catch (error) {
@@ -319,6 +324,7 @@ function showAvatarImage(image, url) {
 }
 
 function showSavedAvatar(blob) {
+  // Giải phóng đường dẫn tạm của ảnh cũ trước khi hiển thị ảnh mới.
   if (avatarUrl) URL.revokeObjectURL(avatarUrl);
   avatarUrl = blob ? URL.createObjectURL(blob) : undefined;
   for (const image of avatarImages) {
@@ -331,6 +337,7 @@ async function loadAccountAvatar() {
   const revision = avatarRevision;
   try {
     const photo = await api('/api/account/avatar');
+    // Bỏ qua phản hồi cũ nếu ảnh đại diện đã thay đổi trong lúc tải.
     if (revision === avatarRevision) showSavedAvatar(photo);
   } catch (error) {
     if (revision === avatarRevision) accountMessage('avatar-status', error.message, true);
@@ -450,6 +457,7 @@ function updateAbsencePresets() {
 
 async function loadCameraSettings() {
   if (cameraSettingsBusy) return;
+  // Khóa biểu mẫu cho đến khi đọc được cài đặt camera của tài khoản.
   cameraSettingsBusy = cameraSettingsFields.disabled = true;
   accountMessage('camera-settings-status', 'Đang tải cài đặt…');
   try {
@@ -504,6 +512,7 @@ let historyRequest;
 let historyPage = 1;
 
 async function loadHistory(page = historyPage) {
+  // Hủy yêu cầu cũ khi đổi ngày lọc hoặc chuyển trang.
   historyRequest?.abort();
   const controller = new AbortController();
   historyRequest = controller;
@@ -560,6 +569,7 @@ async function loadHistory(page = historyPage) {
       delivery.dataset.status = event.telegram_status;
       delivery.textContent = deliveryLabels[event.telegram_status] || 'Chưa rõ trạng thái';
       item.append(time, detail, delivery);
+      // Chỉ tải ảnh khi sự kiện có ảnh và sắp xuất hiện trên màn hình.
       if (event.has_photo) {
         const link = document.createElement('a');
         link.className = 'history-photo';
@@ -637,6 +647,7 @@ const telegramButtons = ['start', 'check', 'confirm', 'test', 'unlink'].map(acti
 for (const button of telegramButtons) {
   button.addEventListener('click', async () => {
     const action = button.id.slice('telegram-'.length);
+    // Khóa các nút để tránh gửi nhiều thao tác Telegram cùng lúc.
     telegramButtons.forEach(item => { item.disabled = true; });
     accountMessage('telegram-message', 'Đang xử lý…');
     try {
@@ -648,6 +659,7 @@ for (const button of telegramButtons) {
         accountMessage('telegram-message', 'Mở bot, bấm Start trong Telegram rồi quay lại kiểm tra kết nối.');
         element('telegram-open').focus();
       } else if (action === 'check') {
+        // Hiện tài khoản tìm thấy để người dùng kiểm tra trước khi liên kết.
         if (data.found) {
           telegramStep = 'confirm';
           element('telegram-candidate').textContent = `Telegram đã xác nhận ${data.label}.`;

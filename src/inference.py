@@ -31,6 +31,7 @@ class Body:
     @classmethod
     def from_pose(cls, obs, confidence):
         good = obs.points[:, 2] >= confidence
+        # Chia cả hai trục cho cùng một cạnh để giữ đúng góc nghiêng.
         xy = obs.points[:, :2] / max(obs.width, obs.height)
         shoulder = xy[[5, 6]].mean(axis=0)
         hip = xy[[11, 12]].mean(axis=0)
@@ -38,6 +39,7 @@ class Body:
         scale = float(np.hypot(dx, dy))
         if scale < 0.018:
             return None
+        # Thân thẳng đứng có góc gần 0°, nằm ngang gần 90°.
         angle = float(np.degrees(np.arctan2(abs(dx), max(abs(dy), 1e-7))))
         extent = float(np.ptp(xy[good, 1])) if good[:5].any() and good[13:].all() else np.nan
         return cls(obs.t, hip, shoulder, scale, angle, extent, float(good.mean()))
@@ -76,17 +78,20 @@ class Engine:
         late = samples[-3:]
         first, last = early[0], late[-1]
         duration = last.t - first.t
+        # Lấy chiều dài thân đầu cửa sổ làm đơn vị đo chuyển động.
         scale = float(np.median([b.scale for b in early]))
         hip = np.array([b.hip for b in samples])
         shoulder = np.array([b.shoulder for b in samples])
         times = np.array([b.t for b in samples])
         dt = (times[2:] - times[:-2]) * scale
+        # So sánh trung vị đầu và cuối để giảm ảnh hưởng của một khung bị nhiễu.
         hip_drop = (np.median(hip[-3:, 1]) - np.median(hip[:3, 1])) / scale
         shoulder_drop = (np.median(shoulder[-3:, 1]) - np.median(shoulder[:3, 1])) / scale
         extent_missing = not (np.isfinite(first.extent) and np.isfinite(last.extent))
         coverage = np.mean([b.coverage for b in samples])
         if self.cfg.get("bridge_small_gaps"):
             coverage *= min(1, len(samples) / (span * self.cfg["sample_hz"]))
+        # Giữ thứ tự đặc trưng khớp với SCHEMA khi huấn luyện và dự đoán.
         features = np.array([
             hip_drop, shoulder_drop, hip_drop / duration, shoulder_drop / duration,
             np.percentile((hip[2:, 1] - hip[:-2, 1]) / dt, 90),
@@ -112,12 +117,14 @@ class Engine:
         body = Body.from_pose(obs, self.cfg["confidence"]) if view == "visible" else None
         if view != "absent":
             self.last_seen = t
+        # Chỉ nối lại lịch sử khi khoảng mất dấu đủ ngắn.
         short_gap = self.history and t - self.history[-1].t <= self.cfg["max_gap_s"] + 1e-8
         bridge = self.cfg.get("bridge_small_gaps") and short_gap
         if gap or (body is None and not bridge):
             self.history.clear()
         if body is not None and self.history and self.missing_body:
             previous = self.history[-1]
+            # Xóa lịch sử nếu vị trí nhảy quá xa ngay khi nhìn thấy người trở lại.
             shift = max(np.linalg.norm(body.hip - previous.hip), np.linalg.norm(body.shoulder - previous.shoulder))
             if not bridge or shift > 0.9 * max(previous.scale, body.scale):
                 self.history.clear()
@@ -137,6 +144,7 @@ class Engine:
             if self.clock.due(t):
                 features = self.features(t)
                 if features is not None and (self.classifier is not None or self.probabilities is not None):
+                    # Khi đánh giá lại, có thể dùng điểm đã tính sẵn tại đúng mốc thời gian.
                     self.score = (self.probabilities[t] if self.probabilities is not None
                                   else float(self.classifier.predict_proba(features[None])[0, 1]))
                     alarm = self.update_alarm(t, self.score)
@@ -145,6 +153,7 @@ class Engine:
                 "features": features, "warming": self.score is None and self.state == TRACKING}
 
     def update_alarm(self, t, score):
+        # Chỉ tắt trạng thái cảnh báo khi điểm ở dưới ngưỡng đủ lâu.
         if score < self.threshold:
             self.streak = 0
             if self.below_since is None:
@@ -154,6 +163,7 @@ class Engine:
             return False
         self.below_since = None
         self.streak += 1
+        # Cần nhiều lần vượt ngưỡng liên tiếp và phải hết thời gian chờ giữa hai lần báo.
         if self.active or self.streak < self.cfg["alarm_streak"]:
             return False
         if t - self.last_alarm < self.cfg["cooldown_s"]:
@@ -163,6 +173,7 @@ class Engine:
 
 
 def points_for_web(obs, confidence):
+    # Chuẩn hóa theo chiều rộng và chiều cao để vẽ khớp lên khung hiển thị.
     return [[round(float(x / obs.width), 5), round(float(y / obs.height), 5)]
             if c >= confidence else None for x, y, c in obs.points]
 
