@@ -23,6 +23,7 @@ let resendTimer;
 let telegramStep = '';
 let currentRoute;
 let historyMotion;
+let poseMotion;
 
 if (window.gsap && window.ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
 
@@ -90,7 +91,18 @@ function renderRoute() {
   currentRoute = route;
   const screen = route === 'camera' || route === 'thu-video' ? 'monitor' : route;
   for (const view of screens) view.hidden = view.dataset.screen !== screen;
-  if (screen === 'monitor') selectMode(route === 'thu-video' ? 'upload' : 'camera');
+  poseMotion?.revert();
+  if (screen === 'monitor') {
+    selectMode(route === 'thu-video' ? 'upload' : 'camera');
+    if (window.gsap && window.ScrollTrigger) {
+      poseMotion = gsap.matchMedia();
+      poseMotion.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from(poseButtons, {y: 5, duration: .23, stagger: .035, ease: 'power2.out',
+          clearProps: 'transform', scrollTrigger: {trigger: '#postures', start: 'top 98%', once: true}});
+        ScrollTrigger.refresh();
+      });
+    }
+  }
   for (const link of document.querySelectorAll('[data-route]')) {
     if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

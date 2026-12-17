@@ -17,7 +17,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .accounts import AccountAlerts, AccountError, load_supabase, load_telegram, register_account_routes
 from .dataset import RAW
-from .inference import Engine, FALL_WARNING, NO_PERSON, TRACKING, web_result
+from .inference import Engine, FALL_WARNING, NO_PERSON, TRACKING, UNCLEAR, web_result
 from .keypoints import get_keypoints
 from .pose import CONFIG, MODEL, Cadence, Pose, sample_frames
 from .posture import load_posture
@@ -145,13 +145,19 @@ def local_client():
         return False
 
 
-def available_videos(locked_split=None):
-    split_matches = locked_split is None or (SPLIT.is_file() and sha(SPLIT) == locked_split)
-    splits = {entry["video_id"]: entry for entry in rows(SPLIT)} if split_matches else {}
-    annotations = read_json(ANNOTATIONS, {})
+def available_videos(locked_split=None, split_path=SPLIT, frozen_marks=None):
+    split_matches = locked_split is None or (split_path.is_file() and sha(split_path) == locked_split)
+    splits = {entry["video_id"]: entry for entry in rows(split_path)} if split_matches else {}
+    annotations = read_json(ANNOTATIONS, {}) if frozen_marks is None else frozen_marks
     result = {}
-    for clip in rows(VIDEOS):
-        if not clip["duration_s"] or clip["status"] == "exclude":
+    catalog = rows(VIDEOS)
+    for entry in read_json(safe("reports/v4/external.json"), []):
+        catalog.append({k:entry[k] for k in ("video_id", "subject_id", "duration_s", "sha256",
+                                             "relative_path", "original_label", "rotation_ccw")})
+    for clip in catalog:
+        if not clip["duration_s"] or clip.get("status") == "exclude":
+            continue
+        if not safe(clip["relative_path"]).is_file():
             continue
         mark = annotations.get(clip["video_id"])
         if mark and mark["video_sha256"] != clip["sha256"]:
@@ -162,7 +168,7 @@ def available_videos(locked_split=None):
     return result
 
 
-def create_app(host="127.0.0.1", start_sweeper=True):
+def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot"):
     app = Flask(__name__, static_folder=None)
     app.config.update(MAX_CONTENT_LENGTH=MAX_JPEG, TRUSTED_HOSTS=[host, "127.0.0.1", "localhost"])
     sessions = Sessions()
@@ -171,16 +177,36 @@ def create_app(host="127.0.0.1", start_sweeper=True):
     pose_lock = threading.Lock()
     upload_lock = threading.Lock()
     settings_lock = threading.Lock()
+    if model_version not in {"pilot", "v3", "v4", "v4-balanced", "v4-motion"}:
+        raise ValueError("Unknown model version")
+    experimental = model_version != "pilot"
+    family = model_version.split("-")[0]
+    split_path = safe(f"reports/{family}/split.csv") if experimental else SPLIT
+    marks = {} if experimental else None
     try:
-        info, model = load_model()
+        if experimental:
+            if model_version == "v4-motion":
+                from .guarded_v4 import load_guarded
+                info, model, clips = load_guarded()
+            elif family == "v4":
+                from .retrain_v4 import load_v4
+                info, model, clips = load_v4(model_version == "v4-balanced")
+            else:
+                from .retrain_v3 import load_frozen
+                info, model, clips = load_frozen()
+            for clip in clips:
+                mark = {k:clip[k] for k in ("label", "onset_s", "impact_s", "negative", "note")}
+                marks[clip["video_id"]] = dict(mark, video_sha256=clip["sha256"])
+        else:
+            info, model = load_model()
         load_error = None
     except (ValueError, OSError, KeyError) as error:
         info, model, load_error = None, None, str(error)
     cfg = info["config"] if info else CONFIG
     threshold = info["threshold"] if info else None
     locked_split = info["split_sha256"] if info else None
-    train_hashes = {row["sha256"] for row in rows(SPLIT) if row["split"] == "train"} if (
-        locked_split and SPLIT.is_file() and sha(SPLIT) == locked_split) else set()
+    train_hashes = {row["sha256"] for row in rows(split_path) if row["split"] == "train"} if (
+        locked_split and split_path.is_file() and sha(split_path) == locked_split) else set()
     pose_path = safe("models/" + MODEL["file"])
     pose_ready = pose_path.is_file() and sha(pose_path) == MODEL["sha256"]
     posture = load_posture()
@@ -202,7 +228,7 @@ def create_app(host="127.0.0.1", start_sweeper=True):
     def get_clip():
         if not local_client():
             abort(403)
-        clip = available_videos(locked_split).get(request.args.get("id"))
+        clip = available_videos(locked_split, split_path, marks).get(request.args.get("id"))
         if clip is None:
             abort(404)
         safe_clip(clip)
@@ -210,7 +236,8 @@ def create_app(host="127.0.0.1", start_sweeper=True):
 
     def tracked_frame(engine, obs):
         result = web_result(engine, obs)
-        if posture is not None and result["state"] == TRACKING:
+        # A still can be readable even when the fall tracker lacks enough landmarks.
+        if posture is not None and result["state"] in (TRACKING, UNCLEAR) and not engine.active:
             result["activity"] = posture(obs)
         return result
 
@@ -268,8 +295,9 @@ def create_app(host="127.0.0.1", start_sweeper=True):
         elif not info and not message:
             message = "Chưa có bộ phân loại đã huấn luyện. Có thể xem MoveNet khi phát clip."
         elif info and (threshold > 1 or info.get("validation_detected") == 0):
-            message = "Bộ phân loại pilot chưa phát hiện được ca ngã trên validation."
+            message = "Bộ phân loại chưa phát hiện được ca ngã trên validation."
         return jsonify(ready=bool(pose_ready and info), pose_ready=pose_ready,
+                       model_version=model_version, model_id=info.get("model_id") if info else None,
                        model=info["classifier"] if info else None, sample_hz=cfg["sample_hz"],
                        local=local_client(), message=message, posture_ready=posture is not None,
                        upload_max_bytes=MAX_UPLOAD, upload_max_seconds=MAX_VIDEO_SECONDS)
@@ -278,7 +306,7 @@ def create_app(host="127.0.0.1", start_sweeper=True):
     def videos():
         if not local_client():
             abort(403)
-        return jsonify(list(available_videos(locked_split).values()))
+        return jsonify(list(available_videos(locked_split, split_path, marks).values()))
 
     @app.get("/api/video")
     def video():
@@ -351,6 +379,8 @@ def create_app(host="127.0.0.1", start_sweeper=True):
 
     @app.post("/api/annotation")
     def annotate():
+        if experimental or request.args.get("id","").startswith("GMDCSA24/"):
+            return jsonify(error="Nhãn của bộ dữ liệu này đã được chốt."), 409
         clip = get_clip()
         payload = request.get_json()
         if not isinstance(payload, dict):
@@ -466,7 +496,8 @@ def create_app(host="127.0.0.1", start_sweeper=True):
 
 def safe_clip(clip):
     full = safe(clip["relative_path"])
-    if not full.is_relative_to(RAW) or full.suffix.lower() != ".mp4" or not full.is_file():
+    base = safe("data/raw/gmdcsa24") if clip["video_id"].startswith("GMDCSA24/") else RAW
+    if not full.is_relative_to(base) or full.suffix.lower() != ".mp4" or not full.is_file():
         abort(404)
     return full
 
@@ -475,6 +506,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--model-version", choices=["pilot", "v3", "v4", "v4-balanced", "v4-motion"], default="pilot")
     parser.add_argument("--cert")
     parser.add_argument("--key")
     args = parser.parse_args()
@@ -485,7 +517,7 @@ if __name__ == "__main__":
         from werkzeug.serving import run_simple
 
         print(f"https://{args.host}:{args.port}", flush=True)
-        run_simple(args.host, args.port, create_app(args.host), threaded=True,
+        run_simple(args.host, args.port, create_app(args.host, model_version=args.model_version), threaded=True,
                    ssl_context=(str(safe(args.cert)), str(safe(args.key))))
     else:
         if not address.is_loopback:
@@ -493,5 +525,5 @@ if __name__ == "__main__":
         from waitress import serve
 
         print(f"http://{args.host}:{args.port}", flush=True)
-        serve(create_app(args.host), host=args.host, port=args.port,
+        serve(create_app(args.host, model_version=args.model_version), host=args.host, port=args.port,
               threads=6, max_request_body_size=MAX_UPLOAD + 1, inbuf_overflow=MAX_JPEG + 64_000)

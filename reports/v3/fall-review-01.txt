@@ -1,0 +1,35 @@
+S01 chair
+T01 13.6 14.6 Bước về phía máy, chúi trước, chống hai tay xuống sàn rồi ngồi lệch.
+W01 edge
+S02 chair
+T02 chair
+W02 edge
+S03 rotation
+T03 chair
+W03 edge
+S04 chair
+T04 rotation
+W04 unclear
+S05 rotation
+T05 prior
+W05 edge
+S06 chair
+W06 chair
+S07 chair
+T07 chair
+W07 unclear
+S08 chair
+T08 rotation
+W08 rotation
+S09 chair
+T09 unclear
+W09 unclear
+S12 chair
+T12 1.6 2.8 Bước tới, gập thân nhanh, chống tay và đầu gối xuống nền rồi ngồi.
+W12 8.4 9.4 Bước xa máy, mất trụ, hạ về sau và chống tay xuống sàn.
+S13 chair
+T13 unclear
+W13 edge
+S14 chair
+T14 4.4 5.2 Đổ nghiêng, tay chống sàn rồi hạ gối, ngồi lệch sang bên.
+W14 edge

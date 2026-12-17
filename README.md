@@ -2,6 +2,34 @@
 
 Đồ án theo dõi một người bằng camera của thiết bị đang mở website. Laptop chạy MoveNet SinglePose Lightning v4 và bộ phân loại theo cửa sổ thời gian. Ảnh camera dùng trong RAM của phiên theo dõi. Đăng nhập và lưu lịch sử dùng Supabase, còn suy luận chạy trên máy.
 
+## Chạy lần đầu sau khi clone
+
+Trên Windows x64, chọn thư mục nằm ngoài ổ C (ví dụ ổ D). Mở PowerShell trong thư mục cha và chạy các lệnh sau. Nếu đã có mã nguồn, bắt đầu từ bước `setup.ps1` trong thư mục dự án.
+
+```powershell
+git clone https://github.com/ManhCuong2005/elderly-safety-ai.git
+Set-Location .\elderly-safety-ai
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+```
+
+1. Tạo dự án Supabase riêng và làm theo [Thiết lập tài khoản và cảnh báo](#thiết-lập-tài-khoản-và-cảnh-báo) để đăng nhập. Thư mục `.secrets` do bước cài đặt tạo trên máy. Telegram là tùy chọn. Giữ khóa riêng ngoài Git.
+2. Khởi động phiên bản thử nghiệm mới bằng lệnh bên dưới, mở [CameraAI](http://127.0.0.1:8765/) và đăng ký hoặc đăng nhập. Nhấn `Ctrl+C` trong Terminal để dừng.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Web -ModelVersion v4-motion
+```
+
+Kho có sẵn MoveNet, các bộ phân loại ngã và model 5 tư thế. Bạn có thể dùng webcam hoặc chọn MP4/WebM của mình trong **Thử video** ngay sau khi đăng nhập. Video gốc và cache train nằm ngoài Git.
+
+Để phát triển tiếp, có thể tải riêng 5 MP4 kiểm thử từ GMDCSA24 (khoảng 46 MB) và chạy kiểm thử cục bộ. Các bài cần ảnh hoặc video chưa tải sẽ được đánh dấu bỏ qua.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m src.download_v4 --demo
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Check
+```
+
+Bỏ `--demo` để tải toàn bộ GMDCSA24 (khoảng 1,1 GB). Huấn luyện lại cần thêm dữ liệu theo [báo cáo v4](reports/v4/README.md) và [báo cáo tư thế](reports/posture_static.md).
+
 ## Mở demo trên laptop
 
 Tại PowerShell trong thư mục project, chạy:
@@ -14,11 +42,19 @@ Mở [website tại 127.0.0.1](http://127.0.0.1:8765/) và đăng nhập. Chọn
 
 Hồ sơ từ model đến split, video gốc và mốc nằm trong [model_videos.csv](data/manifests/model_videos.csv). Xem số đo tại [Đánh giá model](reports/model_evaluation.md) và [Kiểm kê dữ liệu](reports/dataset_summary.md).
 
-Clip demo của pilot hiện tại là **Test · Trip_n_Fall/Person27**. Khi phân tích trong **Thử video**, cảnh báo xuất hiện khoảng 6,52 giây, trước mốc chạm đã xác nhận 6,69 giây. Bảng cuối báo cáo đánh giá có thêm clip No_Fall của test và clip gốc đã dùng để train.
+Lệnh trên dùng pilot. Để thử bản **v4-motion** cho cả camera và thử video, dùng lệnh sau khi chưa khởi động máy chủ.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Web -ModelVersion v4-motion
+```
+
+Chọn [clip ngã nghiêng](<data/raw/gmdcsa24/Subject 4/Fall/07.mp4>) hoặc [clip ngồi rồi nằm](<data/raw/gmdcsa24/Subject 4/ADL/15.mp4>). v4-motion phát hiện ngã ở 2,61 giây trong clip thứ nhất và không báo ở clip thứ hai. Trên 87 video, bản thử nghiệm bỏ sót 12/20 ca ngã. [Báo cáo, video mẫu và cách kiểm tra v4](reports/v4/README.md).
 
 Để thử một video trên máy, mở **Thử video**, chọn MP4 hoặc WebM, rồi bấm **Phân tích video**. Giới hạn mỗi tệp là 128 MiB, 90 giây, 4K và khoảng 60 khung hình/giây. Kết quả cho biết model có cảnh báo hay thiếu dữ liệu tư thế và cho phép bấm mốc để tua. Tệp chỉ được gửi tới máy xử lý localhost. Ứng dụng không đưa tệp vào dữ liệu huấn luyện. Nếu tệp giống byte với một video train, giao diện sẽ báo. Bản cắt hoặc mã hóa lại có thể có checksum khác.
 
-**Đứng** và **Ngồi** là nhãn phụ từ một Logistic Regression riêng, chạy từ cùng các điểm MoveNet. Dòng tư thế chỉ xuất hiện khi máy đang theo dõi và có đủ độ tin cậy. Khi có **Nghi té ngã**, giao diện ưu tiên cảnh báo. Mô hình tư thế hiện có hai lớp, vì dữ liệu đã rà cho bước này xác nhận Standing và Sitting. Khi cần huấn luyện lại riêng model tư thế, chạy `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Posture`. [Kết quả tư thế](reports/posture.json)
+**Đứng, Ngồi, Nằm, Cúi người và Ngồi xổm** là các nhãn phụ dưới khung hình, dùng chung cho Camera và Thử video. Màu xanh đậm đánh dấu tư thế hiện tại. Sau khi phân tích video, chọn một tư thế có mốc thời gian để dừng ở lần đầu nhận diện. Khi có **Nghi té ngã**, viền và cảnh báo chuyển đỏ, không tư thế nào được tô sáng. Mốc bên dưới vẫn cho phép tua lại.
+
+Bộ phân loại tư thế chỉ dùng các khớp của một ảnh. Có thể nhận diện tư thế khi bộ theo dõi ngã đang tích lũy dữ liệu hoặc chưa đủ điểm để chấm ngã. Tư thế không thay đổi quyết định cảnh báo, lịch sử hay Telegram. Huấn luyện lại tại máy này bằng `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Posture`. [Dữ liệu, kết quả và giới hạn](reports/posture_static.md)
 
 ## Thiết lập tài khoản và cảnh báo
 
@@ -54,9 +90,7 @@ Trong **Tôi → Cài đặt camera**, bạn có thể bật **Báo khi không t
 
 ## Chuẩn bị lại từng bước
 
-Video RGB được cung cấp theo nhóm hoạt động trong [GitHub Release VARISHTA-MM50 v5](https://github.com/ManhCuong2005/elderly-safety-ai/releases/tag/varishta-mm50-v5). Để phát lại trên máy khác, tải ZIP của nhóm cần dùng rồi giải nén vào thư mục gốc của project, giữ cấu trúc `data/raw/varishta/`. Clip demo Person27 nằm trong gói `Trip_n_Fall.zip`. Để lấy toàn bộ metadata gốc phục vụ kiểm kê và train lại, dùng `Download -All` như dưới đây.
-
-Video RGB được cung cấp theo nhóm hoạt động trong [GitHub Release VARISHTA-MM50 v5](https://github.com/ManhCuong2005/elderly-safety-ai/releases/tag/varishta-mm50-v5). Để phát lại trên máy khác, tải ZIP của nhóm cần dùng rồi giải nén vào thư mục gốc của project, giữ cấu trúc `data/raw/varishta/`. Clip demo Person27 nằm trong gói `Trip_n_Fall.zip`. Để lấy toàn bộ metadata gốc phục vụ kiểm kê và train lại, dùng `Download -All` như dưới đây.
+Sau khi dọn dữ liệu còn 151 MP4 VARISHTA và 160 MP4 GMDCSA24. Các bước dưới đây dành cho quy trình VARISHTA cũ. Khi cần khôi phục video, lấy nhóm tương ứng trong [GitHub Release VARISHTA-MM50 v5](https://github.com/ManhCuong2005/elderly-safety-ai/releases/tag/varishta-mm50-v5) và giữ cấu trúc `data/raw/varishta/`. Lệnh `Download -All` sẽ tải lại cả các video đã dọn.
 
 Chạy từng lệnh từ thư mục project. Cách gọi PowerShell bên dưới áp dụng execution policy cho tiến trình lệnh. Python 3.12.10 x64 portable nằm trong `.tools` và mọi package chạy trong `.venv`. Phiên bản đầy đủ nằm trong [requirements.lock.txt](requirements.lock.txt).
 
@@ -69,7 +103,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Inventory
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run.ps1 Sheets
 ```
 
-`Download` mặc định lấy 18 clip đợt đầu của 6 người, đủ 9 nhóm nếu nguồn phục vụ. Thêm `-All` để lấy toàn bộ RGB và metadata theo từng file. Workspace hiện giữ đủ 450 video RGB của API v5. Dùng `-Video 'Trip_n_Fall/Person33'` để lấy một clip và metadata của nó. Với thư mục gốc `Person10` và `Person11`, tên file thực lần lượt là `Person51` và `Person52`. Manifest lưu cả mã thư mục và mã đối chiếu từ bảng nguồn. Tải lại sẽ so kích thước và checksum đã lưu, thử tiếp tục file dở nếu nguồn hỗ trợ. File tải dở ở `.cache/downloads`. Nguồn gốc, tên gốc, phiên bản và SHA-256 ở [download_manifest.csv](data/manifests/download_manifest.csv).
+`Download` mặc định lấy 18 clip đợt đầu của 6 người, đủ 9 nhóm nếu nguồn phục vụ. Thêm `-All` để lấy toàn bộ RGB và metadata theo từng file. Dùng `-Video 'Trip_n_Fall/Person33'` để lấy một clip và metadata của nó. Với thư mục gốc `Person10` và `Person11`, tên file thực lần lượt là `Person51` và `Person52`. Manifest lưu cả mã thư mục và mã đối chiếu từ bảng nguồn. Tải lại sẽ so kích thước và checksum đã lưu, thử tiếp tục file dở nếu nguồn hỗ trợ. File tải dở ở `.cache/downloads`. Nguồn gốc, tên gốc, phiên bản và SHA-256 ở [download_manifest.csv](data/manifests/download_manifest.csv).
 
 Kaggle cấp quyền công khai trong lần tải đã chạy. Nếu nhận HTTP 401/403, mở trang dataset bằng tài khoản của bạn, kiểm tra quyền hoặc điều khoản, và đặt credential vào `.secrets/kaggle.json` hoặc `.secrets/access_token`. Có thể dùng `KAGGLE_API_TOKEN` hoặc cặp `KAGGLE_USERNAME` và `KAGGLE_KEY` của phiên PowerShell. Giữ `.secrets` ngoài Git và ngoài gói bàn giao.
 

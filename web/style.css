@@ -171,11 +171,41 @@ button:disabled { color: var(--soft); opacity: .72; cursor: not-allowed; }
 .preview-time { flex: none; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .stage { position: relative; overflow: hidden; min-height: 184px; aspect-ratio: 16 / 9; max-height: 65vh; border-radius: 10px; background: var(--stage); }
 .stage.portrait { aspect-ratio: auto; height: min(59vh, 512px); }
+.stage { scroll-margin-top: 74px; }
+.stage.warning { outline: 3px solid #ce423c; outline-offset: -2px; }
+.fall-banner {
+  position: absolute; top: 12px; left: 12px; padding: 8px 14px; display: flex; gap: 8px; align-items: center;
+  color: white; background: #ae2824; border-radius: 9px; font-size: 1.0625rem; font-weight: 700;
+  box-shadow: 0 2px 12px #34100c36; pointer-events: none;
+}
+.postures { padding: 15px 0 12px; border-bottom: 1px solid #e6ebe9; }
+.pose-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 10px; }
+#posture-label { font-size: .875rem; color: var(--muted); font-weight: 500; }
+#posture-value { color: var(--accent-dark); letter-spacing: -.02em; font-size: 1.0625rem; }
+.pose-strip { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: clamp(4px,.65vw,10px); }
+.pose-strip button {
+  flex-direction: column; padding: 10px 2px; gap: 4px; border-radius: 11px; background: #fff;
+  border-color: #a0beaf; color: var(--accent-dark); font-size: .84rem; font-weight: 600;
+}
+.pose-strip button:disabled { opacity: 1; background: #f5f7f7; color: #586866; border-color: transparent; cursor: default; }
+.pose-strip button:not(:disabled):hover { background: var(--accent-soft); border-color: var(--accent); }
+.pose-strip button[aria-current], .pose-strip button[aria-current]:hover {
+  background: var(--accent); color: white; border-color: var(--accent); box-shadow: 0 3px 8px #17624c20;
+}
+.pose-strip svg, .fall-banner svg {
+  width: 30px; height: 30px; stroke: currentColor; fill: none; stroke-width: 2.15; stroke-linecap: round; stroke-linejoin: round;
+}
+.fall-banner svg { width: 22px; height: 22px; }
+.pose-strip circle { fill: currentColor; stroke: none; }
+.pose-strip small { font-size: .73rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.postures .hint { margin-top: 8px; }
+.postures.warning .pose-heading { padding: 8px 12px; margin: -8px 0 8px; background: #fdefed; border-radius: 8px; }
+.postures.warning #posture-label, .postures.warning #posture-value { color: #9c2522; font-weight: 700; }
 .placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; color: #d4dfd9; font-size: .875rem; background: radial-gradient(ellipse at center, #254039, var(--stage) 68%); }
 .placeholder .focus-mark { width: clamp(56px, 9vw, 96px); }
 video { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
 canvas { pointer-events: none; width: 100%; height: 100%; position: absolute; inset: 0; }
-.viewer-controls { padding: 12px 4px 4px; }
+.viewer-controls { padding: 12px 4px 0; }
 .viewer-message { padding: 0 4px 4px; }
 .tick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 4px; font-size: .875rem; cursor: pointer; }
 .tick input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
@@ -304,6 +334,7 @@ canvas { pointer-events: none; width: 100%; height: 100%; position: absolute; in
 .history-pages { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 20px; font-size: .875rem; }
 
 @media (max-width: 1040px) {
+  .pose-strip button { font-size: .76rem; padding-block: 8px; }
   .app-shell { grid-template-columns: 212px minmax(0, 1fr); }
   .monitor-grid { grid-template-columns: minmax(0, 1fr) minmax(224px, 34%); gap: 14px; }
 }
@@ -354,6 +385,10 @@ canvas { pointer-events: none; width: 100%; height: 100%; position: absolute; in
   .history-pages { justify-content: space-between; gap: 8px; }
 }
 @media (max-width: 440px) {
+  .pose-strip button { font-size: clamp(.68rem, 3.1vw, .78rem); line-height: 1.2; }
+  .pose-strip svg { width: 26px; height: 26px; }
+  .pose-heading { margin-bottom: 8px; }
+  #posture-value { font-size: .96rem; }
   .upload-selection { grid-template-columns: auto minmax(0, 1fr); }
   .upload-selection button { grid-column: 2; justify-self: start; }
 }

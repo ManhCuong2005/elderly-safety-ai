@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -8,49 +6,79 @@ from sklearn.preprocessing import StandardScaler
 from .pose import CONFIG, MODEL, TORSO
 from .storage import read_json, safe, write_json
 
-ARTIFACT = "models/posture.json"
-LABELS = {"Sitting": "Ngồi", "Standing": "Đứng"}
-CONFIDENCE = 0.3
-MIN_POSTURE_SCORE = 0.75
+ARTIFACT = "models/posture_static.json"
+LABELS = {"Sitting": "Ngồi", "Standing": "Đứng", "Lying": "Nằm",
+          "Bending": "Cúi người", "Squatting": "Ngồi xổm"}
+MIN_POSTURE_SCORE = 0.65
 TRAIN_PEOPLE = {"Person02", "Person03", "Person05", "Person06", "Person21", "Person22",
                 "Person24", "Person29", "Person35", "Person36"}
 TEST_PEOPLE = {"Person27", "Person30", "Person31", "Person32"}
+FEATURES = ["upright", "thigh_y", "shin_y", "hip_cos", "knee_cos", "foot_y",
+            "knee_width", "ankle_width", "horizontal", "folded", "straight",
+            "wide_stance", "seated", "tucked", "side_squat"]
 
 
 def posture_features(obs):
+    """One image. Unitless angles and distances are invariant to horizontal mirroring."""
     points = obs.points
-    good = points[:, 2] >= CONFIDENCE
-    if not good[TORSO].all():
+    good = points[:, 2] >= .18
+    if not good[TORSO].all() or not np.isfinite(points[5:7]).all() or not np.isfinite(points[11:]).all():
         return None
     xy = points[:, :2].astype(float)
     trunk = xy[[11, 12]].mean(axis=0) - xy[[5, 6]].mean(axis=0)
     scale = np.linalg.norm(trunk)
-    # shortcut: sitting and standing labels only, train a lying class once labeled clips are available.
-    if not np.isfinite(scale) or scale < 0.018 * max(obs.width, obs.height) or trunk[1] / scale < 0.65:
+    if scale < .018 * max(obs.width, obs.height) or scale == 0:
         return None
+    up = trunk[1] / scale
+    # Ankles often overlap in side views of a reclining person.
+    leg_confidence = .09 if abs(up) < .45 else .15
     legs = []
     for hip, knee, ankle in ((11, 13, 15), (12, 14, 16)):
-        if not good[[hip, knee, ankle]].all():
+        if min(points[knee,2], points[ankle,2]) < leg_confidence:
             continue
         thigh, shin = (xy[knee] - xy[hip]) / scale, (xy[ankle] - xy[knee]) / scale
         lengths = np.linalg.norm([thigh, shin], axis=1)
-        if not np.isfinite(lengths).all() or min(lengths) < 0.07:
+        if min(lengths) < .055 or max(lengths) > 3.5:
             continue
-        legs.append([thigh[1], abs(thigh[0]), shin[1], np.dot(thigh, trunk / scale) / lengths[0],
-                     np.dot(thigh, shin) / np.prod(lengths)])
-    return np.mean(legs, axis=0) if legs else None
+        legs.append([thigh[1], shin[1],
+                     np.dot(thigh, trunk / scale) / lengths[0], np.dot(thigh, shin) / np.prod(lengths)])
+    if not legs:
+        return None
+    thigh, shin, hip_cos, knee_cos = np.mean(legs, axis=0)
+    kw, aw = [abs(xy[i,0]-xy[i+1,0])/scale if (points[i:i+2,2] >= .14).all() else 0
+              for i in (13,15)]
+    foot = thigh + shin
+    return np.array([up, thigh, shin, hip_cos, knee_cos, foot, kw, aw,
+                     up < .5 and foot < .95 and shin < .6,
+                     up < .72 and foot >= 1 and thigh > .35,
+                     up > .70 and thigh > .5 and foot > 1.15 and knee_cos > .5,
+                     up > .55 and thigh < .48 and (kw > .85 or (thigh < 0 and shin > .55 and knee_cos < -.1)),
+                     up > .5 and thigh < .48 and kw < .8 and knee_cos > -.2,
+                     up > .5 and shin < .52 and kw < .65 and foot < .8,
+                     .55 < up < .95 and kw < .45 and .43 < shin < .9 and foot < 1.12 and hip_cos < .2])
+
+
+def plausible(features):
+    # A chair is invisible to keypoints. Require leg evidence before showing a squat.
+    up, thigh, shin, hip, knee, foot, width = features[:7]
+    extended = hip > .92 and knee > .92 and thigh > .4 and foot > .8
+    return {"Bending": up < .8 and foot > .75, "Lying": up < .52 and foot < 1,
+            "Sitting": up > .45, "Standing": up > .75 and (extended or (thigh > .35 and foot > 1)),
+            "Squatting": up > .42 and thigh < .5 and
+            (features[-1] or width > .85 or (thigh < .15 and knee < -.5 and shin > .45)
+             or (width > .6 and foot < .55))}
 
 
 def load_posture():
     try:
         data = read_json(safe(ARTIFACT))
-        if data is None or data["movenet_sha256"] != MODEL["sha256"] or data["schema"] != 1:
+        if (not data or data["movenet_sha256"] != MODEL["sha256"] or data["schema"] != 2
+                or data["features"] != FEATURES or data["classes"] != sorted(LABELS)):
             return None
         weights = np.asarray(data["weights"], dtype=float)
-        bias = float(data["intercept"])
-        classes = data["classes"]
-        if (weights.shape != (5,) or not np.isfinite(weights).all() or not np.isfinite(bias)
-                or sorted(classes) != sorted(LABELS)):
+        bias = np.asarray(data["intercept"], dtype=float)
+        if (weights.shape != (len(LABELS), len(FEATURES)) or bias.shape != (len(LABELS),)
+                or not np.isfinite(weights).all() or not np.isfinite(bias).all()):
             return None
     except (OSError, TypeError, KeyError, ValueError):
         return None
@@ -59,71 +87,65 @@ def load_posture():
         features = posture_features(obs)
         if features is None:
             return None
-        score = float(weights @ features + bias)
-        if abs(score) < np.log(MIN_POSTURE_SCORE / (1 - MIN_POSTURE_SCORE)):
-            return None
-        return LABELS[classes[int(score > 0)]]
+        logits = weights @ features + bias
+        scores = np.exp(logits - logits.max())
+        scores /= scores.sum()
+        allowed = plausible(features)
+        scores *= [allowed[label] for label in data["classes"]]
+        winner = int(scores.argmax())
+        if scores[winner] >= max(.08, MIN_POSTURE_SCORE * scores.sum()):
+            return LABELS[data["classes"][winner]]
+        return None
 
     return classify
 
 
 def train():
-    from .keypoints import get_keypoints
-    from .pose import Pose
-    from .review import VIDEOS
-    from .storage import rows
-    from .train import connected_people, load_split, related_videos
+    from collections import Counter
+    from .posture_samples import samples
 
-    clips = [row for row in rows(VIDEOS) if row["original_label"] in LABELS
-             and row["subject_id"] in TRAIN_PEOPLE | TEST_PEOPLE and row["status"] != "exclude"]
-    groups = connected_people([*clips, *related_videos()])
-    main_splits = {groups[row["subject_id"]]: row["split"] for row in load_split()}
-    if (not all(main_splits[groups[p]] == "train" for p in TRAIN_PEOPLE)
-            or {groups[p] for p in TRAIN_PEOPLE} & {groups[p] for p in TEST_PEOPLE}):
-        raise ValueError("Dữ liệu tư thế train phải thuộc người train của mô hình té ngã.")
-    pose = Pose()
-    cfg = {**CONFIG, "sample_hz": 2}
-
-    def samples(clip):
-        observations = [obs for obs in get_keypoints(clip, cfg, pose) if 1 <= obs.t <= 25]
-        usable = [(obs, x) for obs in observations if (x := posture_features(obs)) is not None]
-        print(f"{clip['video_id']}: {len(usable)}/{len(observations)} frame", flush=True)
-        return clip, observations, usable
-
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        data = list(pool.map(samples, clips))
-    training = [item for item in data if item[0]["subject_id"] in TRAIN_PEOPLE and item[2]]
-    x = [features for _, _, usable in training for _, features in usable]
-    y = [clip["original_label"] for clip, _, usable in training for _ in usable]
-    model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=CONFIG["seed"]))
+    data = list(samples())
+    train_set = [r for r in data if r[0] == "train"]
+    test_set = [r for r in data if r[0] == "test"]
+    if {r[1] for r in train_set if r[1]} & {r[1] for r in data if r[0] != "train"}:
+        raise ValueError("Shared training and testing subject")
+    usable = [(label, features) for _,_,_,label,obs in train_set
+              if (features := posture_features(obs)) is not None]
+    y, x = zip(*usable)
+    if set(y) != set(LABELS):
+        raise ValueError("Missing training class")
+    model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", C=.3, max_iter=1000,
+                                                               random_state=CONFIG["seed"]))
     model.fit(x, y)
     scaler, estimator = model.steps[0][1], model.steps[1][1]
-    weights = estimator.coef_[0] / scaler.scale_
-    bias = estimator.intercept_[0] - weights @ scaler.mean_
-    if not np.allclose(estimator.decision_function(scaler.transform(x)), np.asarray(x) @ weights + bias):
+    weights = estimator.coef_ / scaler.scale_
+    bias = estimator.intercept_ - weights @ scaler.mean_
+    if not np.allclose(model.decision_function(x), np.asarray(x) @ weights.T + bias):
         raise ValueError("Trọng số đã xuất không khớp model tư thế.")
-    write_json(safe(ARTIFACT), {"schema": 1, "movenet_sha256": MODEL["sha256"],
-                               "weights": weights.tolist(), "intercept": float(bias),
+    write_json(safe(ARTIFACT), {"schema": 2, "movenet_sha256": MODEL["sha256"], "features": FEATURES,
+                               "weights": weights.tolist(), "intercept": bias.tolist(),
                                "classes": estimator.classes_.tolist()})
     classify = load_posture()
-    held_out = [item for item in data if item[0]["subject_id"] in TEST_PEOPLE]
-    results = []
-    for clip, observations, usable in held_out:
-        predicted = [classify(obs) for obs, _ in usable]
-        results.append({"video_id": clip["video_id"], "subject_id": clip["subject_id"],
-                        "sha256": clip["sha256"], "frames": len(observations),
-                        "shown": sum(label is not None for label in predicted),
-                        "correct": predicted.count(LABELS[clip["original_label"]])})
-    write_json(safe("reports/posture.json"), {
-        "classes": list(LABELS.values()), "sample_hz": 2, "reviewed_range_s": [1, 25],
-        "train_people": sorted({clip["subject_id"] for clip, _, _ in training}),
-        "train_clips": [{"video_id": clip["video_id"], "sha256": clip["sha256"], "frames": len(usable)}
-                        for clip, _, usable in training],
-        "test_clips": results,
-    })
-    print(f"Train {len(training)} clips / {len(x)} frames. Holdout: "
-          f"{sum(row['correct'] for row in results)}/{sum(row['shown'] for row in results)} nhãn đúng "
-          f"khi có nhãn trên {sum(row['frames'] for row in results)} frame.")
+    if classify is None:
+        raise ValueError("Invalid exported posture model")
+    results = {}
+    for key, label in LABELS.items():
+        predictions = Counter(classify(obs) or "unknown" for _,_,_,target,obs in test_set if target == key)
+        results[label] = dict(train=y.count(key), tested=sum(predictions.values()),
+                              correct=predictions[label], unknown=predictions["unknown"], predictions=predictions)
+        print(label,results[label],flush=True)
+    checks = {}
+    for cohort, subset in [("GMD-S3", [r for r in data if r[0] == "validation"]),
+                           ("Zenodo", [r for r in test_set if r[2].startswith("Zenodo/")]),
+                           ("HF", [r for r in test_set if r[1] == "Ogbuitepu"])]:
+        checks[cohort] = {LABELS[k]: Counter(classify(obs) or "unknown" for _,_,_,target,obs in subset
+                                             if target == k) for k in sorted({r[3] for r in subset})}
+        print(cohort, checks[cohort])
+    write_json(safe("reports/posture_static.json"), {
+        "checks": checks,
+        "classes": results, "threshold": MIN_POSTURE_SCORE, "train_total": len(train_set),
+        "train_used": len(y), "test_total": len(test_set),
+        "train_sources": Counter(r[2] for r in train_set), "test_sources": Counter(r[2] for r in test_set)})
 
 
 if __name__ == "__main__":

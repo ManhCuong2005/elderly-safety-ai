@@ -1,0 +1,637 @@
+{
+  "videos": 51,
+  "people": 9,
+  "events": 4,
+  "detected": 2,
+  "missed": 2,
+  "recall": 0.5,
+  "false_alarms": 0,
+  "negative_s": 1073.24,
+  "false_per_hour": 0.0,
+  "video_s": 1242.8139999999999,
+  "unclear_s": 83.4651323333333,
+  "no_person_s": 8.282833,
+  "other_unmatched": 4,
+  "latency_s": [
+    -0.8307333333333329,
+    0.07130000000000081
+  ],
+  "median_latency_s": -0.37971666666666604,
+  "mistakes": [
+    {
+      "video_id": "Trip_n_Fall/Person01",
+      "relative_path": "data/raw/varishta/Trip_n_Fall/Person01/Person01_video.mp4",
+      "issue": "missed_fall",
+      "timestamp_s": 13.6
+    },
+    {
+      "video_id": "Trip_n_Fall/Person01",
+      "relative_path": "data/raw/varishta/Trip_n_Fall/Person01/Person01_video.mp4",
+      "issue": "unmatched_outside_scored_adl",
+      "timestamp_s": 3.2140333333333335
+    },
+    {
+      "video_id": "Trip_n_Fall/Person22",
+      "relative_path": "data/raw/varishta/Trip_n_Fall/Person22/Person22_video.mp4",
+      "issue": "missed_fall",
+      "timestamp_s": 26.67
+    },
+    {
+      "video_id": "Trip_n_Fall/Person22",
+      "relative_path": "data/raw/varishta/Trip_n_Fall/Person22/Person22_video.mp4",
+      "issue": "unmatched_outside_scored_adl",
+      "timestamp_s": 7.3
+    },
+    {
+      "video_id": "Trip_n_Fall/Person22",
+      "relative_path": "data/raw/varishta/Trip_n_Fall/Person22/Person22_video.mp4",
+      "issue": "unmatched_outside_scored_adl",
+      "timestamp_s": 25.3
+    },
+    {
+      "video_id": "Trip_n_Fall/Person41",
+      "relative_path": "data/raw/varishta/Trip_n_Fall/Person41/Person41_video.mp4",
+      "issue": "unmatched_outside_scored_adl",
+      "timestamp_s": 19.3036
+    }
+  ],
+  "per_video": [
+    {
+      "video_id": "Jogging/Person01",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 28.0,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Jogging/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 9.569999999999999,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Jogging/Person10",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 28.0,
+      "unclear_s": 1.694444444444441,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Jogging/Person11",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 20.8,
+      "unclear_s": 0.8784444444444434,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Jogging/Person26",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 22.3,
+      "unclear_s": 6.192788888888895,
+      "no_person_s": 0.8087774444444449
+    },
+    {
+      "video_id": "Jogging/Person36",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 27.4,
+      "unclear_s": 4.042399999999996,
+      "no_person_s": 3.180900000000001
+    },
+    {
+      "video_id": "Sitting/Person01",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 33.7,
+      "unclear_s": 1.1928333333333345,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 30.9,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person06",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 30.4,
+      "unclear_s": 0.09941111111111112,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person11",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.4,
+      "unclear_s": 3.5429222222222174,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person22",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 30.6,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person26",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.4,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person36",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 27.0,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Sitting/Person41",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 20.4,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person01",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 25.7,
+      "unclear_s": 0.2985444444444435,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 7.4,
+      "unclear_s": 0.18882222222222156,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person06",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 6.3999999999999995,
+      "unclear_s": 0.1988222222222223,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person10",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 8.9,
+      "unclear_s": 4.784221777777778,
+      "no_person_s": 0.09977777777777774
+    },
+    {
+      "video_id": "Stair_Climbing/Person11",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 19.4,
+      "unclear_s": 1.8590330000000006,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person22",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 22.8,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person26",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 22.5,
+      "unclear_s": 6.746555555555551,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Climbing/Person36",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 8.3,
+      "unclear_s": 2.7501774444444456,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person01",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 6.6,
+      "unclear_s": 0.1988111111111111,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 9.0,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person06",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 17.3,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person10",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 9.4,
+      "unclear_s": 0.8970000000000001,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person11",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 20.4,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person22",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 33.5,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Stair_Descending/Person26",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 19.4,
+      "unclear_s": 6.0924555555555555,
+      "no_person_s": 1.2012888888888895
+    },
+    {
+      "video_id": "Stair_Descending/Person36",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 11.1,
+      "unclear_s": 3.1146222222222226,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person01",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 28.95,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 26.5,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person06",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 28.2,
+      "unclear_s": 0.5964111111111112,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person10",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.4,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person11",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.5,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person22",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 30.0,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person26",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.1,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Standing/Person36",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.4,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Trip_n_Fall/Person01",
+      "label": "Fall",
+      "alarms_s": [
+        3.2140333333333335
+      ],
+      "matched_s": null,
+      "onset_s": 13.6,
+      "impact_s": 14.6,
+      "no_fall_s": 0,
+      "unclear_s": 8.880011111111113,
+      "no_person_s": 0.13253333333333334
+    },
+    {
+      "video_id": "Trip_n_Fall/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 7.15,
+      "unclear_s": 0,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Trip_n_Fall/Person22",
+      "label": "Fall",
+      "alarms_s": [
+        7.3,
+        25.3
+      ],
+      "matched_s": null,
+      "onset_s": 26.67,
+      "impact_s": 27.17,
+      "no_fall_s": 0,
+      "unclear_s": 0.5999999999999979,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Trip_n_Fall/Person36",
+      "label": "Fall",
+      "alarms_s": [
+        4.009266666666667
+      ],
+      "matched_s": 4.009266666666667,
+      "onset_s": 3.51,
+      "impact_s": 4.84,
+      "no_fall_s": 0,
+      "unclear_s": 7.786578111111111,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Trip_n_Fall/Person41",
+      "label": "Fall",
+      "alarms_s": [
+        10.8313,
+        19.3036
+      ],
+      "matched_s": 10.8313,
+      "onset_s": 10.4,
+      "impact_s": 10.76,
+      "no_fall_s": 0,
+      "unclear_s": 0.3986666666666654,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Walking/Person01",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 31.1,
+      "unclear_s": 0.9940333333333324,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Walking/Person05",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 9.469999999999999,
+      "unclear_s": 2.451933666666668,
+      "no_person_s": 0.6726888888888887
+    },
+    {
+      "video_id": "Walking/Person06",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 27.0,
+      "unclear_s": 0.09941111111111312,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Walking/Person11",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 29.5,
+      "unclear_s": 1.1045444444444446,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Walking/Person22",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 40.75,
+      "unclear_s": 2.0000000000000036,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Walking/Person26",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 26.1,
+      "unclear_s": 2.8438663333333336,
+      "no_person_s": 0
+    },
+    {
+      "video_id": "Walking/Person36",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 28.75,
+      "unclear_s": 9.84092200000001,
+      "no_person_s": 2.186866666666665
+    },
+    {
+      "video_id": "Walking/Person41",
+      "label": "No_Fall",
+      "alarms_s": [],
+      "matched_s": null,
+      "onset_s": null,
+      "impact_s": null,
+      "no_fall_s": 26.400000000000002,
+      "unclear_s": 1.0964444444444421,
+      "no_person_s": 0
+    }
+  ],
+  "precision": 1.0,
+  "f1": 0.6666666666666666,
+  "recall_wilson_95": [
+    0.15003898774401983,
+    0.8499610122559802
+  ]
+}

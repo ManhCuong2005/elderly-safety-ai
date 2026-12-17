@@ -7,6 +7,7 @@ const canvas = element('skeleton');
 const uploadFile = element('upload-file');
 const uploadDrop = element('upload-drop');
 const pen = canvas.getContext('2d');
+const poseButtons = Array.from(document.querySelectorAll('[data-pose]'));
 const capture = document.createElement('canvas');
 const pixels = capture.getContext('2d');
 const limbs = [[0, 5], [0, 6], [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
@@ -46,13 +47,52 @@ function message(text, error = false) {
 }
 
 function showState(text, activity) {
+  const warning = text === 'Nghi té ngã';
   const state = element('state');
   if (state.textContent !== text) state.textContent = text;
-  state.dataset.tone = text === 'Nghi té ngã' ? 'alert' : text === 'Đang theo dõi' ? 'tracking' : '';
+  state.dataset.tone = warning ? 'alert' : text === 'Đang theo dõi' ? 'tracking' : '';
+  element('fall-banner').hidden = !warning;
+  stage.classList.toggle('warning', warning);
+  element('postures').classList.toggle('warning', warning);
+  const observing = text === 'Đang theo dõi' || text === 'Không nhìn rõ';
+  const label = observing && status?.posture_ready ? activity : null;
   const posture = element('posture-value');
-  const visible = text === 'Đang theo dõi' && Boolean(activity);
-  element('posture-label').hidden = posture.hidden = !visible;
-  if (posture.textContent !== (activity || '')) posture.textContent = activity || '';
+  const value = warning ? 'Nghi té ngã' : status?.posture_ready === false ? 'Chưa có mô hình' :
+    label || (observing ? 'Chưa rõ tư thế' : text === 'Chưa thấy người' ? text :
+      mode === 'upload' ? 'Chờ phân tích' : 'Chờ hình ảnh');
+  if (posture.textContent === value) return;
+  element('posture-label').textContent = warning ? 'Cảnh báo' : 'Tư thế hiện tại';
+  posture.textContent = value;
+  for (const button of poseButtons) {
+    if (button.dataset.pose === label) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  }
+}
+
+function seekPreview(t) {
+  if (video.readyState < 1) return;
+  video.pause();
+  // Some media times round down to the preceding sample when seeking.
+  video.currentTime = t + .001;
+  stage.scrollIntoView({block: 'nearest'});
+}
+
+function showPoseTimes(trace = []) {
+  let found = false;
+  for (const button of poseButtons) {
+    const first = trace.find(frame => frame.activity === button.dataset.pose && !frame.alarm && frame.state !== 'Nghi té ngã');
+    button.disabled = !first;
+    button.onclick = null;
+    button.querySelector('small')?.remove();
+    if (!first) continue;
+    found = true;
+    const stamp = document.createElement('small');
+    stamp.textContent = formatTime(first.t) + ',' + Math.floor(first.t * 10) % 10;
+    button.append(stamp);
+    button.onclick = () => seekPreview(first.t);
+  }
+  element('pose-hint').hidden = !found;
+  window.ScrollTrigger?.refresh(true);
 }
 
 function formatTime(t) {
@@ -82,9 +122,7 @@ function showAlarm(t, seekable = false, kind = 'Nghi té ngã') {
   row.append(label, time);
   if (seekable) {
     row.type = 'button';
-    row.addEventListener('click', () => {
-      if (video.readyState >= 1) video.currentTime = t;
-    });
+    row.addEventListener('click', () => seekPreview(t));
   }
   event.append(row);
   const list = element('event-list');
@@ -299,7 +337,7 @@ async function sendFrame(run, time) {
 }
 
 function display(result) {
-  showState(result.state, result.activity);
+  showState(result.alarm ? 'Nghi té ngã' : result.state, result.activity);
   if (mode === 'camera') message(result.warming ? 'Đang tích lũy quan sát tư thế…' : '');
   points = result.points;
   draw();
@@ -327,7 +365,7 @@ function selectMode(next) {
   mode = next;
   const isUpload = mode === 'upload';
   element('monitor-title').textContent = isUpload ? 'Thử video' : 'Theo dõi té ngã';
-  element('viewer-title').textContent = isUpload ? 'Xem trước & tải tệp video' : 'Khung camera';
+  element('viewer-title').textContent = isUpload ? 'Khung video' : 'Khung camera';
   element('session-title').textContent = isUpload ? 'Kết quả phân tích' : 'Trạng thái phiên';
   element('event-title').textContent = isUpload ? 'Mốc cảnh báo' : 'Sự kiện trong phiên';
   element('timer-label').textContent = isUpload ? 'Thời gian video' : 'Thời gian phiên';
@@ -344,6 +382,7 @@ function selectMode(next) {
 }
 
 function clearUploadResult() {
+  showPoseTimes();
   element('upload-result').hidden = true;
   element('upload-source').hidden = true;
   element('upload-telegram').hidden = true;
@@ -443,6 +482,7 @@ element('upload-actions').addEventListener('submit', async event => {
     });
     if (controller.signal.aborted) return;
     traceData = data;
+    showPoseTimes(data.trace);
     uploadFileStatus('Đã phân tích xong');
     const count = data.alarms.length;
     const summary = element('upload-result');
@@ -502,12 +542,24 @@ function updateVideoPreview() {
     else hi = middle;
   }
   const event = traceData.trace[lo - 1];
-  showState(event?.state || 'Đang chờ khung hình', event?.activity);
+  showState(event?.alarm ? 'Nghi té ngã' : event?.state || 'Đang chờ khung hình', event?.activity);
   points = event?.points;
   draw();
 }
 
 for (const event of ['timeupdate', 'seeked', 'ended']) video.addEventListener(event, updateVideoPreview);
+// Short alerts may start and end between two timeupdate events.
+let previewCallback;
+video.addEventListener('playing', () => {
+  if (mode !== 'upload' || !video.requestVideoFrameCallback) return;
+  if (previewCallback != null) video.cancelVideoFrameCallback(previewCallback);
+  function follow() {
+    if (video.paused || mode !== 'upload') return;
+    updateVideoPreview();
+    previewCallback = video.requestVideoFrameCallback(follow);
+  }
+  follow();
+});
 video.addEventListener('loadedmetadata', () => {
   if (mode !== 'upload' || !uploadUrl) return;
   video.hidden = false;
@@ -527,7 +579,9 @@ video.addEventListener('error', () => {
 async function init() {
   try {
     status = await api('/api/status');
-    element('backend').textContent = status.message || (status.ready ? 'Sẵn sàng' : 'Chưa sẵn sàng');
+    if (!status.posture_ready) element('posture-value').textContent = 'Chưa có mô hình';
+    const readyLabel = status.model_version && status.model_version !== 'pilot' ? 'Sẵn sàng · thử nghiệm ' + status.model_version : 'Sẵn sàng';
+    element('backend').textContent = status.message || (status.ready ? readyLabel : 'Chưa sẵn sàng');
     element('backend-status').dataset.ready = String(status.ready && !status.message);
     element('upload-nav').hidden = !status.local;
     if (status.local) {

@@ -1,2 +1,8 @@
-# The trained model verifies the original bytes of this split.
+# The model loaders verify these files byte for byte, including line endings.
 /data/manifests/split.csv -text
+/reports/v3/split.csv -text
+/reports/v3/clips.json -text
+/reports/v4/split.csv -text
+/reports/v4/external.json -text
+*.joblib binary
+*.tflite binary

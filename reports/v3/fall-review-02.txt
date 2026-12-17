@@ -1,0 +1,52 @@
+S15 chair
+T15 multi
+W15 unclear
+S16 chair
+T16 4.1 4.9 Bước xiên, khuỵu nhanh và chống bàn tay xuống nền rồi ngồi lệch.
+W16 edge
+W19 kneel
+S20 repeat
+T20 repeat
+W20 prior
+S21 kneel
+T21 kneel
+W21 unclear
+S22 kneel
+T22 prior
+W22 repeat
+S23 chair
+T23 repeat
+W23 edge
+S24 chair
+T24 prior
+W24 3.0 3.9 Khi đang bước, đầu gối gập nhanh, tay và gối xuống nền, tay kia dang giữ thăng bằng.
+S25 chair
+T25 repeat
+W25 unclear
+S26 multi
+T26 multi
+W26 multi
+S27 kneel
+T27 prior
+W27 3.6 4.3 Thân chúi theo bước, tay và gối chạm nền rồi người đổ sang bên.
+S28 chair
+T28 edge
+W28 unclear
+S29 8.8 9.8 Đang vịn ghế, thân ngả hẳn sang bên, một chân trượt ra trước và hông chạm sàn.
+T29 prior
+W29 edge
+S30 kneel
+T30 prior
+W30 unclear
+S31 chair
+T31 prior
+W31 unclear
+S32 chair
+T32 prior
+W32 unclear
+S33 kneel
+T33 prior
+W33 unclear
+S34 chair
+T34 unclear
+T35 prior

@@ -67,7 +67,7 @@ class Engine:
         while len(self.history) > 1 and self.history[1].t <= t - span:
             self.history.popleft()
         elapsed = t - self.history[0].t
-        if elapsed + 1e-8 < span:
+        if elapsed + 1e-8 < self.cfg.get("min_history_s", span):
             return None
         samples = [body for body in self.history if t - span - 1e-8 <= body.t <= t]
         if len(samples) < 3:
@@ -87,7 +87,7 @@ class Engine:
         coverage = np.mean([b.coverage for b in samples])
         if self.cfg.get("bridge_small_gaps"):
             coverage *= min(1, len(samples) / (span * self.cfg["sample_hz"]))
-        return np.array([
+        features = np.array([
             hip_drop, shoulder_drop, hip_drop / duration, shoulder_drop / duration,
             np.percentile((hip[2:, 1] - hip[:-2, 1]) / dt, 90),
             np.percentile((shoulder[2:, 1] - shoulder[:-2, 1]) / dt, 90),
@@ -97,6 +97,10 @@ class Engine:
             last.extent / scale, float(extent_missing),
             coverage, (last.hip[0] - first.hip[0]) / scale,
         ], dtype=np.float64)
+        if self.cfg.get("motion_v4"):
+            from .motion_v4 import motion_features
+            return motion_features(samples, features, scale, hip, shoulder, times)
+        return features
 
     def step(self, obs):
         t = obs.t

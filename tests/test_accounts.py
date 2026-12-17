@@ -489,6 +489,11 @@ class AccountTests(unittest.TestCase):
         clips = {clip["video_id"]: safe(clip["relative_path"]) for clip in load_split()}
         fall = clips.get("Trip_n_Fall/Person27")
         walking = clips.get("Walking/Person27")
+        expected_time = "00:06.52"
+        if not fall or not walking or not fall.is_file() or not walking.is_file():
+            fall = safe("data/raw/gmdcsa24/Subject 4/Fall/07.mp4")
+            walking = safe("data/raw/gmdcsa24/Subject 4/ADL/10.mp4")
+            expected_time = "00:02.42"
         if not fall or not walking or not fall.is_file() or not walking.is_file():
             self.skipTest("Thiếu clip test té ngã hoặc đi bộ")
         self.login(self.alice, "alice")
@@ -524,7 +529,7 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(fields["chat_id"].get_payload(decode=True), b"111")
             caption = fields["caption"].get_payload(decode=True).decode()
             self.assertIn("[THỬ VIDEO]", caption)
-            self.assertIn("00:06.52", caption)
+            self.assertIn(expected_time, caption)
             self.assertEqual(fields["photo"].get_content_type(), "image/jpeg")
             jpeg = fields["photo"].get_payload(decode=True)
             with Image.open(io.BytesIO(jpeg)) as image:

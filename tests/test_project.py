@@ -11,10 +11,10 @@ from src.dataset import wanted
 from src.inference import Engine, FALL_WARNING, NO_PERSON, SCHEMA
 from src.keypoints import get_keypoints, observe_video
 from src.pose import CONFIG, Observation, Pose, video_frames
-from src.posture import posture_features
+from src.posture import load_posture, posture_features
 from src.review import annotation, inspect
 from src.server import create_app
-from src.storage import safe, sha
+from src.storage import read_json, safe, sha
 from src.telegram import TelegramError, api as telegram_api, pair
 from src.train import assign_splits, assert_split, load_model, load_split, replay, score_events, window_label
 
@@ -82,7 +82,7 @@ class CausalityTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
-    def test_posture_skips_horizontal_or_obscured_pose(self):
+    def test_posture_accepts_horizontal_and_skips_obscured_pose(self):
         obs = standing(0)
         obs.points[[13, 14, 15, 16], :2] = [[115, 240], [135, 240], [115, 300], [135, 300]]
         self.assertIsNotNone(posture_features(obs))
@@ -90,7 +90,30 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNone(posture_features(obs))
         obs.points[[13, 14], 2] = 1
         obs.points[:, :2] = obs.points[:, [1, 0]]
+        self.assertIsNotNone(posture_features(obs))
+        obs.points[11, 0] = np.nan
         self.assertIsNone(posture_features(obs))
+
+    def test_five_static_postures_and_mirror(self):
+        classify = load_posture()
+        self.assertIsNotNone(classify)
+        for name, shoulder, hip, knee, foot in [
+            ("Đứng",(140,60),(140,140),(140,204),(140,268)),
+            ("Ngồi",(140,60),(140,140),(195,140),(195,204)),
+            ("Nằm",(65,185),(145,185),(205,185),(265,185)),
+            ("Cúi người",(225,150),(145,140),(145,204),(145,268)),
+            ("Ngồi xổm",(140,60),(140,140),(140,137),(140,194))]:
+            obs = standing(0)
+            for j,center in zip([5,11,13,15],[shoulder,hip,knee,foot]):
+                offset = 57 if name == "Ngồi xổm" and j >= 13 else 12
+                obs.points[j:j+2,:2] = center + np.array([[-offset,0],[offset,0]])
+            self.assertEqual(classify(obs), name)
+            obs.points[:,0] = obs.width - obs.points[:,0]
+            self.assertEqual(classify(obs), name)
+
+    def test_invalid_posture_weights_are_ignored(self):
+        with patch("src.posture.read_json", return_value={"schema":2, "weights":[] }):
+            self.assertIsNone(load_posture())
 
     def test_catalog_folder_can_differ_from_confirmed_subject(self):
         relative = "data/raw/varishta/Jogging/Person10/Person51_video.mp4"
@@ -194,7 +217,12 @@ class RealVideoTests(unittest.TestCase):
             raise unittest.SkipTest("Thiếu classifier đã huấn luyện")
         clips = load_split()
         cls.video = next(v for v in clips if v["split"] == "test" and v["label"] == "Fall")
+        if not safe(cls.video["relative_path"]).is_file():
+            cls.video = next(c for c in read_json(safe("reports/v4/external.json"), [])
+                             if c["video_id"] == "GMDCSA24/S4/Fall/07" and c["split"] == "test")
         cls.path = safe(cls.video["relative_path"])
+        if not cls.path.is_file():
+            raise unittest.SkipTest("Missing test video. Run python -m src.download_v4 --demo")
         cls.cfg = cls.info["config"]
         cls.alerts = Mock()
         cls.alerts.record.return_value = ("unavailable", "saved")
@@ -217,6 +245,21 @@ class RealVideoTests(unittest.TestCase):
         response.close()
         self.assertEqual(self.client.get("/api/video", query_string={"id": "../.secrets/access_token"}).status_code, 404)
         self.assertEqual(self.client.get("/api/videos", environ_overrides={"REMOTE_ADDR": "192.168.1.2"}).status_code, 403)
+
+    def test_single_camera_frame_has_static_posture_without_fall_history(self):
+        path = safe("data/raw/static_pose/zenodo/test/0001.jpg")
+        if not path.is_file():
+            self.skipTest("Missing Zenodo image")
+        token = self.client.post("/api/session").json["token"]
+        try:
+            response = self.client.post(f"/api/frame/{token}", data=path.read_bytes(),
+                                        content_type="image/jpeg", headers={"X-Frame-Time":"0"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json["activity"], "Ngồi xổm")
+            self.assertFalse(response.json["alarm"])
+            self.assertIsNone(response.json["score"])
+        finally:
+            self.client.delete(f"/api/session/{token}")
 
     def test_replay_matches_fresh_offline_video_and_preserves_source(self):
         self.assertEqual(sha(self.path), self.video["sha256"])
@@ -293,6 +336,7 @@ class RealVideoTests(unittest.TestCase):
                 result = self.client.post(route, data=frame, content_type="image/jpeg",
                                           headers={"X-Frame-Time": timestamp})
                 self.assertEqual(result.status_code, 200)
+                self.assertNotIn("activity", result.json)
         self.alerts.enqueue.assert_called_once()
         self.assertEqual(self.alerts.enqueue.call_args.args, ("test-user",))
         with Image.open(io.BytesIO(self.alerts.enqueue.call_args.kwargs["photo"])) as photo:

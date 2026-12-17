@@ -1,0 +1,55 @@
+{
+  "v4-motion": {
+    "all": {
+      "clips": 87,
+      "falls": 20,
+      "detected": 8,
+      "missed": 12,
+      "recall": 0.4,
+      "false": 3,
+      "other": 0,
+      "no_fall_s": 1273.061067,
+      "false_per_hour": 8.483489347019674,
+      "precision": 0.7272727272727273,
+      "f1": 0.5161290322580645,
+      "sleep_clips": 4,
+      "sleep_alerted": 0,
+      "sleep_scored": 4,
+      "no_predictions": 0
+    },
+    "GMDCSA24": {
+      "clips": 37,
+      "falls": 17,
+      "detected": 7,
+      "missed": 10,
+      "recall": 0.4117647058823529,
+      "false": 2,
+      "other": 0,
+      "no_fall_s": 194.461067,
+      "false_per_hour": 37.02540622180171,
+      "precision": 0.7777777777777778,
+      "f1": 0.5384615384615384,
+      "sleep_clips": 4,
+      "sleep_alerted": 0,
+      "sleep_scored": 4,
+      "no_predictions": 0
+    },
+    "VARISHTA": {
+      "clips": 50,
+      "falls": 3,
+      "detected": 1,
+      "missed": 2,
+      "recall": 0.3333333333333333,
+      "false": 1,
+      "other": 0,
+      "no_fall_s": 1078.6,
+      "false_per_hour": 3.3376599295382907,
+      "precision": 0.5,
+      "f1": 0.4,
+      "sleep_clips": 0,
+      "sleep_alerted": 0,
+      "sleep_scored": 0,
+      "no_predictions": 0
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "v4-balanced": {
+    "all": {
+      "clips": 87,
+      "falls": 20,
+      "detected": 16,
+      "missed": 4,
+      "recall": 0.8,
+      "false": 30,
+      "other": 1,
+      "no_fall_s": 1273.061067,
+      "false_per_hour": 84.83489347019673,
+      "precision": 0.34782608695652173,
+      "f1": 0.48484848484848486,
+      "sleep_clips": 4,
+      "sleep_alerted": 2,
+      "sleep_scored": 4,
+      "no_predictions": 0
+    },
+    "GMDCSA24": {
+      "clips": 37,
+      "falls": 17,
+      "detected": 15,
+      "missed": 2,
+      "recall": 0.8823529411764706,
+      "false": 14,
+      "other": 0,
+      "no_fall_s": 194.461067,
+      "false_per_hour": 259.177843552612,
+      "precision": 0.5172413793103449,
+      "f1": 0.6521739130434783,
+      "sleep_clips": 4,
+      "sleep_alerted": 2,
+      "sleep_scored": 4,
+      "no_predictions": 0
+    },
+    "VARISHTA": {
+      "clips": 50,
+      "falls": 3,
+      "detected": 1,
+      "missed": 2,
+      "recall": 0.3333333333333333,
+      "false": 16,
+      "other": 1,
+      "no_fall_s": 1078.6,
+      "false_per_hour": 53.40255887261265,
+      "precision": 0.058823529411764705,
+      "f1": 0.1,
+      "sleep_clips": 0,
+      "sleep_alerted": 0,
+      "sleep_scored": 0,
+      "no_predictions": 0
+    }
+  }
+}
