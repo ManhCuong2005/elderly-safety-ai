@@ -143,6 +143,7 @@
           </div>
         </div>
 
+<<<<<<< Updated upstream
         <div class="profile-wrap" data-dropdown>
           <button type="button" id="open-account" class="profile-trigger" data-dropdown-btn aria-expanded="false" aria-controls="sidebar-profile-menu">
             <span id="account-avatar" class="avatar" aria-hidden="true"></span>
@@ -184,6 +185,101 @@
                 <span>Đăng xuất</span>
               </button>
             </div>
+=======
+      <div class="workspace-main">
+        <header class="app-header">
+          <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Mở điều hướng"><span aria-hidden="true"></span></button>
+          <p id="workspace-title" class="workspace-title">Camera</p>
+          <span class="live-note" id="camera-running" hidden><span class="status-dot" aria-hidden="true"></span>Camera đang bật</span>
+        </header>
+      <main id="main-content" class="content" tabindex="-1">
+        <section id="monitor" class="screen" aria-labelledby="monitor-title" data-screen="monitor" hidden>
+          <h1 class="visually-hidden" id="monitor-title" tabindex="-1">Theo dõi té ngã</h1>
+          <div class="monitor-grid">
+            <section class="panel viewer" aria-labelledby="viewer-title">
+              <header class="panel-head"><h2 id="viewer-title">Khung camera</h2><span class="preview-time" id="preview-time" hidden></span></header>
+              <div id="stage" class="stage">
+                <div id="placeholder" class="placeholder">
+                  <span class="focus-mark" aria-hidden="true"></span>
+                  <span id="placeholder-text">Camera đang tắt</span>
+                </div>
+                <video id="video" aria-label="Khung hình theo dõi" playsinline preload="metadata" hidden></video>
+                <canvas id="skeleton" aria-hidden="true"></canvas>
+                <div id="fall-banner" class="fall-banner" role="alert" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 4h.01"/></svg>
+                  Nghi té ngã
+                </div>
+              </div>
+              <div class="postures" id="postures" role="group" aria-label="Nhận diện tư thế">
+                <div class="pose-heading">
+                  <span id="posture-label">Tư thế hiện tại</span>
+                  <strong id="posture-value" aria-live="polite">Chờ hình ảnh</strong>
+                </div>
+                <div class="pose-strip" id="pose-strip">
+                  <button disabled type="button" data-pose="Đứng">
+                    <svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="16" cy="5" r="3"/><path d="M9 18l2-7 5-1 5 1 2 7M16 10v8m-4 11 4-11 4 11"/></svg>
+                    Đứng
+                  </button>
+                  <button disabled type="button" data-pose="Ngồi">
+                    <svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="13" cy="5" r="3"/><path d="M12 10v8h10v10h4M12 10l5 5h5M6 13v10h11M8 23v6m8-6v6"/></svg>
+                    Ngồi
+                  </button>
+                  <button disabled type="button" data-pose="Nằm">
+                    <svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="6" cy="15" r="3"/><path d="M12 17h6l5-6 6 6M3 22h26"/></svg>
+                    Nằm
+                  </button>
+                  <button disabled type="button" data-pose="Cúi người">
+                    <svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="24" cy="13" r="3"/><path d="M10 28l3-10-4-7 5-3 5 3-1 10M9 11l-2 17m3 0h5"/></svg>
+                    Cúi người
+                  </button>
+                  <button disabled type="button" data-pose="Ngồi xổm">
+                    <svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="15" cy="6" r="3"/><path d="M14 11l-6 10 12-4-4 11h6M14 11l5 2h9"/></svg>
+                    Ngồi xổm
+                  </button>
+                </div>
+                <p id="pose-hint" class="hint" hidden>Chọn tư thế có mốc thời gian để tua video.</p>
+              </div>
+              <div id="camera-actions" class="controls viewer-controls">
+                <button class="primary" id="start" disabled>Bắt đầu theo dõi</button>
+                <button id="stop" disabled>Dừng</button>
+                <button id="flip" disabled>Đổi camera</button>
+                <button id="unlock-target" type="button" hidden>Tự động chọn mục tiêu</button>
+              </div>
+              <form id="upload-actions" class="upload-controls" hidden>
+                <div class="upload-drop" id="upload-drop">
+                  <p><strong>Kéo thả video vào đây</strong></p>
+                  <p id="upload-limit" class="hint">Video MP4 hoặc WebM</p>
+                  <input id="upload-file" class="visually-hidden" type="file" accept=".mp4,.webm" aria-describedby="upload-limit">
+                  <label for="upload-file" class="button" id="choose-video"><span class="nav-icon icon-upload" aria-hidden="true"></span>Chọn tệp video</label>
+                </div>
+                <div class="upload-selection" id="upload-selection" hidden>
+                  <span class="upload-file-icon nav-icon icon-video" aria-hidden="true"></span>
+                  <div><strong id="upload-name"></strong><p id="upload-meta" class="hint"></p></div>
+                  <button id="analyze" class="primary" type="submit" disabled>Phân tích video</button>
+                </div>
+              </form>
+              <label class="tick"><input type="checkbox" id="show-bones" checked> Hiện khung xương</label>
+              <span id="target-hint" class="hint viewer-message" hidden>Bấm trực tiếp vào người trên khung hình để khóa mục tiêu.</span>
+              <p id="message" class="message viewer-message" role="status" hidden></p>
+            </section>
+            <aside id="session-panel" class="session-panel" aria-label="Thông tin phiên">
+              <section class="panel readings" aria-labelledby="session-title">
+                <h2 id="session-title">Trạng thái phiên</h2>
+                <dl>
+                  <dt>Theo dõi ngã</dt><dd id="state" class="state" aria-live="polite">Camera đang tắt</dd>
+                  <dt id="timer-label">Thời gian phiên</dt><dd id="timer" class="timer">00:00</dd>
+                </dl>
+                <p id="upload-result" class="upload-result" role="status" hidden></p>
+                <p id="upload-telegram" role="status" hidden></p>
+                <p id="upload-source" hidden>Video trùng với một tệp trong tập huấn luyện.</p>
+              </section>
+              <section class="panel events" aria-labelledby="event-title">
+                <header class="panel-head"><h2 id="event-title">Sự kiện trong phiên</h2><span id="event-count" class="hint" hidden></span></header>
+                <p id="empty-events">Chưa có cảnh báo.</p>
+                <ol id="event-list"></ol>
+              </section>
+            </aside>
+>>>>>>> Stashed changes
           </div>
         </div>
       </div>

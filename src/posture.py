@@ -1,4 +1,8 @@
+<<<<<<< Updated upstream
 from concurrent.futures import ThreadPoolExecutor
+=======
+from collections import Counter, deque
+>>>>>>> Stashed changes
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -67,6 +71,7 @@ def load_posture():
     return classify
 
 
+<<<<<<< Updated upstream
 def extended_posture(obs, base_classifier=None, confidence=CONFIDENCE):
     """Return Standing/Sitting from base classifier, or Lying / Slumped from trunk & head geometry."""
     from .inference import Body
@@ -80,6 +85,84 @@ def extended_posture(obs, base_classifier=None, confidence=CONFIDENCE):
     if base_classifier is not None:
         return base_classifier(obs)
     return None
+=======
+def extended_posture(base_classify, obs, box=None):
+    """Classify 5 static postures, falling back to partial-keypoint and bbox geometry."""
+    if base_classify is not None:
+        label = base_classify(obs)
+        if label is not None:
+            return label
+
+    pts = obs.points
+    sh = [pts[i, :2] for i in (5, 6) if pts[i, 2] >= 0.15 and np.isfinite(pts[i, :2]).all()]
+    hp = [pts[i, :2] for i in (11, 12) if pts[i, 2] >= 0.15 and np.isfinite(pts[i, :2]).all()]
+    if not sh or not hp:
+        if box is not None and int((pts[:, 2] >= 0.15).sum()) >= 3:
+            bw = box[2] - box[0]
+            bh = box[3] - box[1]
+            if bw > 1.45 * max(bh, 1e-6):
+                return "Nằm"
+        return None
+
+    s_mid, h_mid = np.mean(sh, axis=0), np.mean(hp, axis=0)
+    trunk = h_mid - s_mid
+    scale = float(np.linalg.norm(trunk))
+    if scale < 0.015 * max(obs.width, obs.height) or scale == 0.0:
+        return None
+
+    up = float(trunk[1] / scale)
+    thighs, shins = [], []
+    for hi, ki, ai in ((11, 13, 15), (12, 14, 16)):
+        if (pts[hi, 2] >= 0.15 and pts[ki, 2] >= 0.12
+                and np.isfinite(pts[hi, :2]).all() and np.isfinite(pts[ki, :2]).all()):
+            thighs.append(float((pts[ki, 1] - pts[hi, 1]) / scale))
+            if pts[ai, 2] >= 0.12 and np.isfinite(pts[ai, :2]).all():
+                shins.append(float((pts[ai, 1] - pts[ki, 1]) / scale))
+
+    thigh_y = float(np.mean(thighs)) if thighs else None
+    shin_y = float(np.mean(shins)) if shins else None
+    ratio = (box[2] - box[0]) / max(box[3] - box[1], 1e-6) if box is not None else None
+
+    if (up < 0.38 and (thigh_y is None or thigh_y < 0.55) and (ratio is None or ratio >= 1.1 or up < 0.25)) or (
+        ratio is not None and ratio >= 1.55 and up < 0.55
+    ):
+        return "Nằm"
+    if 0.12 <= up < 0.72 and ((thigh_y is not None and thigh_y >= 0.42) or (ratio is not None and ratio < 1.15 and up < 0.62)):
+        return "Cúi người"
+    if up >= 0.40 and thigh_y is not None and thigh_y < 0.25 and (shin_y is not None and shin_y > 0.38):
+        return "Ngồi xổm"
+    if up >= 0.35 and ((thigh_y is not None and thigh_y < 0.55) or (ratio is not None and 0.65 <= ratio <= 1.35 and up < 0.85)):
+        return "Ngồi"
+    if up >= 0.72 and ((thigh_y is not None and thigh_y >= 0.48) or (thigh_y is None and (ratio is None or ratio < 0.75))):
+        return "Đứng"
+    return "Ngồi" if up >= 0.38 else "Nằm"
+
+
+class PostureSmoother:
+    """Short causal majority filter to avoid single-frame posture flicker."""
+
+    def __init__(self, maxlen: int = 3):
+        self.buffer = deque(maxlen=maxlen)
+
+    def reset(self):
+        self.buffer.clear()
+
+    def update(self, label):
+        if label is None:
+            return None
+        self.buffer.append(label)
+        counts = Counter(self.buffer)
+        max_count = max(counts.values())
+        for candidate in reversed(self.buffer):
+            if counts[candidate] == max_count:
+                return candidate
+        return label
+
+
+def train():
+    from collections import Counter
+    from .posture_samples import samples
+>>>>>>> Stashed changes
 
 
 def train():

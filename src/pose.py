@@ -22,9 +22,9 @@ class Observation:
     height: int
     points: np.ndarray
 
-    def state(self, confidence):
+    def state(self, confidence, flexible=False):
         good = self.points[:, 2] >= confidence
-        if good[TORSO].all():
+        if good[TORSO].all() or (flexible and good[[5, 6]].any() and good[[11, 12]].any()):
             return "visible"
         return "partial" if good.sum() >= 3 else "absent"
 

@@ -58,14 +58,28 @@ class Body:
     upright: bool = True
 
     @classmethod
+<<<<<<< Updated upstream
     def from_pose(cls, obs, confidence, slump_head_droop=-0.10, slump_lean_deg=25.0):
+=======
+    def from_pose(cls, obs, confidence, flexible=False):
+>>>>>>> Stashed changes
         good = obs.points[:, 2] >= confidence
         xy = obs.points[:, :2] / max(obs.width, obs.height)
-        shoulder = xy[[5, 6]].mean(axis=0)
-        hip = xy[[11, 12]].mean(axis=0)
+        if flexible:
+            sh_idx = [i for i in (5, 6) if good[i]]
+            hp_idx = [i for i in (11, 12) if good[i]]
+            if not sh_idx or not hp_idx:
+                return None
+            shoulder = xy[sh_idx].mean(axis=0)
+            hip = xy[hp_idx].mean(axis=0)
+            min_scale = 0.015
+        else:
+            shoulder = xy[[5, 6]].mean(axis=0)
+            hip = xy[[11, 12]].mean(axis=0)
+            min_scale = 0.018
         dx, dy = hip - shoulder
         scale = float(np.hypot(dx, dy))
-        if scale < 0.018:
+        if scale < min_scale:
             return None
         angle = float(np.degrees(np.arctan2(abs(dx), max(abs(dy), 1e-7))))
         extent = float(np.ptp(xy[good, 1])) if good[:5].any() and good[13:].all() else np.nan
@@ -181,17 +195,32 @@ class Engine:
             self.alert_locked = True
             self.upright_since = None
 
+    def reset_tracking(self):
+        """Clear motion history and alarm state when switching targets without resetting timestamp monotonicity."""
+        self.history.clear()
+        self.streak = 0
+        self.active = False
+        self.below_since = None
+        self.score = None
+        self.missing_body = False
+
     def step(self, obs):
         t = obs.t
         if not np.isfinite(t) or (self.last is not None and t <= self.last):
             raise ValueError("Timestamp phải tăng dần")
         gap = self.last is not None and t - self.last > self.cfg["max_gap_s"]
         self.last = t
+<<<<<<< Updated upstream
         view = obs.state(self.cfg["confidence"])
         slump_droop = float(self.cfg.get("slump_head_droop", -0.10))
         slump_lean = float(self.cfg.get("slump_lean_deg", 25.0))
         body = (Body.from_pose(obs, self.cfg["confidence"], slump_droop, slump_lean)
                 if view == "visible" else None)
+=======
+        flexible = bool(self.cfg.get("flexible_torso"))
+        view = obs.state(self.cfg["confidence"], flexible=flexible)
+        body = Body.from_pose(obs, self.cfg["confidence"], flexible=flexible) if view == "visible" else None
+>>>>>>> Stashed changes
         if view != "absent":
             self.last_seen = t
         short_gap = self.history and t - self.history[-1].t <= self.cfg["max_gap_s"] + 1e-8

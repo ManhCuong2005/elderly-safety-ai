@@ -18,6 +18,7 @@ let traceData;
 let uploadRequest;
 let viewLoader = 0;
 let points;
+let overlay = {target: null, persons: [], warning: false, activity: null, reason: null};
 let uploadUrl;
 let lastAlarmClock = '';
 
@@ -312,9 +313,17 @@ function updateControls() {
   stopBtn.hidden = !isLive;
 
   element('flip').disabled = !active || active.devices.length < 2;
+<<<<<<< Updated upstream
   element('analyze').disabled = !status?.ready || !element('upload-file').files.length || Boolean(uploadRequest);
   const dropzone = element('upload-dropzone');
   if (dropzone) dropzone.dataset.disabled = String(Boolean(uploadRequest));
+=======
+  element('analyze').disabled = !status?.ready || !uploadFile.files.length || Boolean(uploadRequest);
+  const canTarget = Boolean(mode === 'camera' && active && status?.detector === 'yolo');
+  stage.classList.toggle('can-target', canTarget);
+  element('target-hint').hidden = !canTarget;
+  if (!canTarget) element('unlock-target').hidden = true;
+>>>>>>> Stashed changes
 }
 
 function positionMedia() {
@@ -328,6 +337,67 @@ function positionMedia() {
   return [width * scale, height * scale];
 }
 
+function drawTargetBox(w, h, size) {
+  const ox = (w - size[0]) / 2;
+  const oy = (h - size[1]) / 2;
+  const persons = overlay.persons || [];
+  for (const person of persons) {
+    if (person.target || !person.box) continue;
+    const [x1, y1, x2, y2] = person.box;
+    const bx = ox + x1 * size[0];
+    const by = oy + y1 * size[1];
+    const bw = (x2 - x1) * size[0];
+    const bh = (y2 - y1) * size[1];
+    pen.save();
+    pen.setLineDash([5, 4]);
+    pen.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    pen.lineWidth = 1.5;
+    pen.strokeRect(bx, by, bw, bh);
+    pen.setLineDash([]);
+    pen.font = '600 11px system-ui, -apple-system, sans-serif';
+    pen.fillStyle = 'rgba(24, 32, 35, 0.72)';
+    const tag = `#${person.id}`;
+    const tw = pen.measureText(tag).width + 10;
+    const ty = Math.max(2, by - 18);
+    pen.fillRect(bx, ty, tw, 16);
+    pen.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    pen.fillText(tag, bx + 5, ty + 12);
+    pen.restore();
+  }
+  const target = overlay.target;
+  if (!target?.box) return;
+  const [x1, y1, x2, y2] = target.box;
+  const bx = ox + x1 * size[0];
+  const by = oy + y1 * size[1];
+  const bw = (x2 - x1) * size[0];
+  const bh = (y2 - y1) * size[1];
+  const color = overlay.warning ? '#ff524c' : '#2ee8c5';
+  const corner = Math.max(8, Math.min(18, bw * 0.25, bh * 0.25));
+  pen.save();
+  pen.strokeStyle = overlay.warning ? 'rgba(255, 82, 76, 0.42)' : 'rgba(46, 232, 197, 0.35)';
+  pen.lineWidth = 1.5;
+  pen.strokeRect(bx, by, bw, bh);
+  pen.strokeStyle = color;
+  pen.lineWidth = 2.6;
+  pen.beginPath();
+  pen.moveTo(bx, by + corner); pen.lineTo(bx, by); pen.lineTo(bx + corner, by);
+  pen.moveTo(bx + bw - corner, by); pen.lineTo(bx + bw, by); pen.lineTo(bx + bw, by + corner);
+  pen.moveTo(bx, by + bh - corner); pen.lineTo(bx, by + bh); pen.lineTo(bx + corner, by + bh);
+  pen.moveTo(bx + bw - corner, by + bh); pen.lineTo(bx + bw, by + bh); pen.lineTo(bx + bw, by + bh - corner);
+  pen.stroke();
+  const role = target.locked ? 'Khóa mục tiêu' : 'Mục tiêu';
+  const label = overlay.warning ? 'Nghi té ngã' : overlay.activity ? `${role} · ${overlay.activity}` : role;
+  pen.font = '600 12px system-ui, -apple-system, sans-serif';
+  const tw = pen.measureText(label).width + 14;
+  const tx = Math.max(4, Math.min(w - tw - 4, bx));
+  const ty = Math.max(4, by - 24);
+  pen.fillStyle = overlay.warning ? '#ae2824' : 'rgba(19, 36, 33, 0.86)';
+  pen.fillRect(tx, ty, tw, 20);
+  pen.fillStyle = '#ffffff';
+  pen.fillText(label, tx + 7, ty + 14);
+  pen.restore();
+}
+
 function draw() {
   const size = positionMedia();
   const w = stage.clientWidth;
@@ -337,7 +407,9 @@ function draw() {
     canvas.height = h;
   }
   pen.clearRect(0, 0, w, h);
-  if (!points || !size || !element('show-bones').checked) return;
+  if (!size) return;
+  drawTargetBox(w, h, size);
+  if (!points || !element('show-bones').checked) return;
   const coords = points.map(point => point && [
     (w - size[0]) / 2 + point[0] * size[0],
     (h - size[1]) / 2 + point[1] * size[1],
@@ -384,6 +456,8 @@ function stopCamera(text = 'Camera đang tắt', error = false) {
     video.hidden = true;
     element('placeholder').hidden = false;
     points = null;
+    overlay = {target: null, persons: [], warning: false, activity: null, reason: null};
+    element('unlock-target').hidden = true;
     draw();
     showState(text);
     if (error) message(text, true);
@@ -520,6 +594,7 @@ async function sendFrame(run, time) {
 }
 
 function display(result) {
+<<<<<<< Updated upstream
   if (result.alarm) {
     showAlarm(result.t, false, ALARM_REASON_LABELS[result.alarm_reason] || 'Nghi té ngã');
   }
@@ -547,6 +622,66 @@ element('confirm-safe')?.addEventListener('click', async () => {
     message(cameraError(error), true);
   } finally {
     btn.disabled = false;
+=======
+  const warning = Boolean(result.alarm || result.state === 'Nghi té ngã');
+  overlay = {
+    target: result.target || null,
+    persons: result.persons || [],
+    warning,
+    activity: result.activity || null,
+    reason: result.reason || null,
+  };
+  element('unlock-target').hidden = !(active && result.target?.locked);
+  showState(result.alarm ? 'Nghi té ngã' : result.state, result.activity);
+  if (mode === 'camera') message(result.warming ? 'Đang tích lũy quan sát tư thế…' : '');
+  points = result.points;
+  draw();
+  if (result.alarm) showAlarm(result.t, false, result.reason ? `Nghi té ngã · ${result.reason}` : 'Nghi té ngã');
+  if (result.absence_alarm) showAlarm(result.t, false, `Không thấy người trong ${result.absence_alarm} giây`);
+}
+
+stage.addEventListener('click', async event => {
+  if (mode !== 'camera' || !active || status?.detector !== 'yolo') return;
+  const size = positionMedia();
+  if (!size) return;
+  const rect = stage.getBoundingClientRect();
+  const ox = (stage.clientWidth - size[0]) / 2;
+  const oy = (stage.clientHeight - size[1]) / 2;
+  const nx = (event.clientX - rect.left - ox) / size[0];
+  const ny = (event.clientY - rect.top - oy) / size[1];
+  if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+  const run = active;
+  try {
+    const res = await api(`/api/session/${run.token}/target`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({x: nx, y: ny}),
+    });
+    if (active === run) {
+      element('unlock-target').hidden = !res.locked;
+      message('Đã khóa mục tiêu theo dõi.');
+    }
+  } catch (error) {
+    if (active === run) message(cameraError(error), true);
+  }
+});
+
+element('unlock-target').addEventListener('click', async () => {
+  if (!active) return;
+  const run = active;
+  try {
+    await api(`/api/session/${run.token}/target`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({auto: true}),
+    });
+    if (active === run) {
+      element('unlock-target').hidden = true;
+      message('Đã chuyển về tự động chọn mục tiêu.');
+    }
+  } catch (error) {
+    if (active === run) message(cameraError(error), true);
+>>>>>>> Stashed changes
   }
 });
 
@@ -582,6 +717,7 @@ function selectMode(next) {
   element('upload-result').hidden = true;
   element('upload-source').hidden = true;
   element('upload-telegram').hidden = true;
+<<<<<<< Updated upstream
   element('placeholder-icon-camera').hidden = isUpload;
   element('placeholder-icon-video').hidden = !isUpload;
   element('placeholder-text').textContent = isUpload ? 'Chưa chọn video' : 'Camera đang tắt';
@@ -589,6 +725,15 @@ function selectMode(next) {
     ? 'Chọn tệp MP4 hoặc WebM bên dưới để xem trước khung xương MoveNet và kiểm thử phát hiện té ngã.'
     : 'Đặt thiết bị cố định sao cho thấy rõ vai, hông và chân. Hai giây đầu dùng để làm đầy cửa sổ tư thế.';
   element('empty-events').textContent = isUpload ? 'Chưa có mốc cảnh báo.' : 'Chưa có cảnh báo.';
+=======
+  points = traceData = null;
+  overlay = {target: null, persons: [], warning: false, activity: null, reason: null};
+  draw();
+  clearEvents();
+}
+
+function resetPreview() {
+>>>>>>> Stashed changes
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -722,6 +867,7 @@ element('upload-actions').addEventListener('submit', async event => {
     telegram.hidden = !telegram.textContent;
     element('upload-source').hidden = !data.matches_train;
     clearEvents();
+<<<<<<< Updated upstream
     const alarmReasons = new Map();
     for (const frame of data.trace || []) {
       if (frame.alarm) alarmReasons.set(frame.t, ALARM_REASON_LABELS[frame.alarm_reason] || 'Nghi té ngã');
@@ -733,6 +879,12 @@ element('upload-actions').addEventListener('submit', async event => {
       element('placeholder').hidden = true;
     }
     updateSelectedFileUI('Đã phân tích xong');
+=======
+    for (const time of data.alarms) {
+      const frame = data.trace.find(item => item.alarm && item.t === time);
+      showAlarm(time, true, frame?.reason ? `Nghi té ngã · ${frame.reason}` : 'Nghi té ngã');
+    }
+>>>>>>> Stashed changes
     updateVideoPreview();
   } catch (error) {
     if (!controller.signal.aborted) {
@@ -760,8 +912,20 @@ function updateVideoPreview() {
     else hi = middle;
   }
   const event = traceData.trace[lo - 1];
+<<<<<<< Updated upstream
   showTimer(t);
   showState(event?.state || 'Đang chờ khung hình', event?.activity, event?.alarm_reason, Boolean(event?.alert_locked));
+=======
+  const warning = Boolean(event?.alarm || event?.state === 'Nghi té ngã');
+  overlay = {
+    target: event?.target || null,
+    persons: event?.persons || [],
+    warning,
+    activity: event?.activity || null,
+    reason: event?.reason || null,
+  };
+  showState(event?.alarm ? 'Nghi té ngã' : event?.state || 'Đang chờ khung hình', event?.activity);
+>>>>>>> Stashed changes
   points = event?.points;
   draw();
 }
@@ -774,12 +938,21 @@ video.addEventListener('error', () => {
 async function init() {
   try {
     status = await api('/api/status');
+<<<<<<< Updated upstream
     const readyText = status.message || (status.ready ? `MoveNet sẵn sàng · ${status.sample_hz || 10} Hz` : 'Chưa sẵn sàng');
     const isReady = String(Boolean(status.ready && !status.message));
     element('backend').textContent = readyText;
     element('backend-status').dataset.ready = isReady;
     if (element('backend-mobile')) element('backend-mobile').textContent = readyText;
     if (element('backend-status-mobile')) element('backend-status-mobile').dataset.ready = isReady;
+=======
+    if (!status.posture_ready) element('posture-value').textContent = 'Chưa có mô hình';
+    const detLabel = status.detector === 'yolo' ? ' (YOLOv8-Pose)' : '';
+    const readyLabel = status.model_version && status.model_version !== 'pilot'
+      ? `Sẵn sàng · ${status.model_version}${detLabel}` : `Sẵn sàng${detLabel}`;
+    element('backend').textContent = status.message || (status.ready ? readyLabel : 'Chưa sẵn sàng');
+    element('backend-status').dataset.ready = String(status.ready && !status.message);
+>>>>>>> Stashed changes
     element('upload-nav').hidden = !status.local;
     if (element('upload-nav-mobile')) element('upload-nav-mobile').hidden = !status.local;
     if (status.local) {

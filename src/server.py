@@ -17,13 +17,22 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .accounts import AccountAlerts, AccountError, load_supabase, load_telegram, register_account_routes
 from .dataset import RAW
+<<<<<<< Updated upstream
 from .inference import Engine, FALL_WARNING, NO_PERSON, TRACKING, web_result
 from .keypoints import get_keypoints
 from .pose import CONFIG, MODEL, Cadence, Pose, sample_frames
 from .posture import extended_posture, load_posture
+=======
+from .fall_expanded import ExpandedFallMonitor
+from .inference import Engine, FALL_WARNING, NO_PERSON, TRACKING, UNCLEAR, points_for_web, web_result
+from .keypoints import get_keypoints
+from .pose import CONFIG, MODEL, Cadence, Pose, sample_frames
+from .posture import PostureSmoother, extended_posture, load_posture
+>>>>>>> Stashed changes
 from .review import ANNOTATIONS, VIDEOS, rotation_for, save_annotation
 from .storage import read_json, rows, safe, sha
 from .train import SPLIT, load_model
+from .yolo_pose import TargetTracker, YoloPose, yolo_available
 
 TTL = 8
 MAX_SESSIONS = 12
@@ -66,6 +75,9 @@ class Session:
     last_seen: float = field(default_factory=time.monotonic)
     active: bool = True
     last_timestamp: float = -1
+    tracker: object | None = None
+    fall_monitor: object | None = None
+    posture_smoother: object | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def observe_absence(self, state, now):
@@ -114,13 +126,16 @@ class Sessions:
                 if entry.owner == owner:
                     self.remove_locked(token)
 
-    def open(self, cfg, model, threshold, owner, user_id, absence_after):
+    def open(self, cfg, model, threshold, owner, user_id, absence_after,
+             tracker=None, fall_monitor=None, posture_smoother=None):
         with self.lock:
             if len(self.items) >= MAX_SESSIONS:
                 return None
             token = secrets.token_urlsafe(24)
             self.items[token] = Session(Engine(cfg, model, threshold), Cadence(1 / cfg["sample_hz"]),
-                                        owner, user_id, absence_after)
+                                        owner, user_id, absence_after,
+                                        tracker=tracker, fall_monitor=fall_monitor,
+                                        posture_smoother=posture_smoother)
             return token
 
     def configure_absence(self, user_id, seconds):
@@ -162,27 +177,70 @@ def available_videos(locked_split=None):
     return result
 
 
+<<<<<<< Updated upstream
 def create_app(host="127.0.0.1", start_sweeper=True):
+=======
+def create_app(host="127.0.0.1", start_sweeper=True, model_version="pilot", detector="movenet"):
+>>>>>>> Stashed changes
     app = Flask(__name__, static_folder=None)
     app.config.update(MAX_CONTENT_LENGTH=MAX_JPEG, TRUSTED_HOSTS=[host, "127.0.0.1", "localhost"])
     sessions = Sessions()
     pose = None
+    yolo_pose = None
     admin_lock = threading.Lock()
     pose_lock = threading.Lock()
     upload_lock = threading.Lock()
     settings_lock = threading.Lock()
+<<<<<<< Updated upstream
     try:
         info, model = load_model()
         load_error = None
     except (ValueError, OSError, KeyError) as error:
         info, model, load_error = None, None, str(error)
     cfg = {**CONFIG, **info["config"]} if info else CONFIG
+=======
+    if model_version not in {"pilot", "v3", "v4", "v4-balanced", "v4-motion", "v4-yolo"}:
+        raise ValueError("Unknown model version")
+    if detector not in {"movenet", "yolo", "auto"}:
+        raise ValueError("Unknown detector")
+    experimental = model_version != "pilot"
+    family = "v4" if model_version == "v4-yolo" else model_version.split("-")[0]
+    use_yolo = True if model_version == "v4-yolo" else (
+        detector == "yolo" or (detector == "auto" and yolo_available())
+    )
+    split_path = safe(f"reports/{family}/split.csv") if experimental else SPLIT
+    marks = {} if experimental else None
+    try:
+        if experimental:
+            if model_version in {"v4-motion", "v4-yolo"}:
+                from .guarded_v4 import load_guarded
+                info, model, clips = load_guarded()
+            elif family == "v4":
+                from .retrain_v4 import load_v4
+                info, model, clips = load_v4(model_version == "v4-balanced")
+            else:
+                from .retrain_v3 import load_frozen
+                info, model, clips = load_frozen()
+            for clip in clips:
+                mark = {k:clip[k] for k in ("label", "onset_s", "impact_s", "negative", "note")}
+                marks[clip["video_id"]] = dict(mark, video_sha256=clip["sha256"])
+        else:
+            info, model = load_model()
+        load_error = None
+    except (ValueError, OSError, KeyError) as error:
+        info, model, load_error = None, None, str(error)
+    cfg = info["config"] if info else CONFIG
+    if use_yolo:
+        cfg = dict(cfg, flexible_torso=True)
+>>>>>>> Stashed changes
     threshold = info["threshold"] if info else None
     locked_split = info["split_sha256"] if info else None
     train_hashes = {row["sha256"] for row in rows(SPLIT) if row["split"] == "train"} if (
         locked_split and SPLIT.is_file() and sha(SPLIT) == locked_split) else set()
     pose_path = safe("models/" + MODEL["file"])
-    pose_ready = pose_path.is_file() and sha(pose_path) == MODEL["sha256"]
+    pose_ready = yolo_available() if use_yolo else (pose_path.is_file() and sha(pose_path) == MODEL["sha256"])
+    if use_yolo and not pose_ready and not load_error:
+        load_error = "Thiếu YOLOv8-pose (models/yolov8n-pose.pt hoặc ultralytics)."
     posture = load_posture()
     db = load_supabase()
     telegram = load_telegram()
@@ -198,6 +256,53 @@ def create_app(host="127.0.0.1", start_sweeper=True):
             if pose is None:
                 pose = Pose()
             return pose
+
+    def get_yolo():
+        nonlocal yolo_pose
+        with pose_lock:
+            if yolo_pose is None:
+                yolo_pose = YoloPose()
+            return yolo_pose
+
+    def make_pipeline_state():
+        engine = Engine(cfg, model, threshold)
+        if not use_yolo:
+            return engine, None, None, None
+        tracker = TargetTracker()
+        fall_monitor = ExpandedFallMonitor(model, cfg) if (cfg.get("motion_v4") and model is not None) else None
+        smoother = PostureSmoother()
+        return engine, tracker, fall_monitor, smoother
+
+    def process_yolo_frame(engine, tracker, fall_monitor, smoother, t, image):
+        detections = get_yolo().detect(image)
+        obs, meta = tracker.update(t, image.width, image.height, detections)
+        if meta["switched"]:
+            engine.reset_tracking()
+            if fall_monitor is not None:
+                fall_monitor.reset()
+            if smoother is not None:
+                smoother.reset()
+        step_res = engine.step(obs)
+        box = meta["target"]["box"] if meta["target"] else None
+        if step_res["state"] == NO_PERSON:
+            if smoother is not None:
+                smoother.reset()
+            act = None
+        else:
+            raw_act = extended_posture(posture, obs, box)
+            act = smoother.update(raw_act) if smoother is not None else raw_act
+        reason = None
+        if fall_monitor is not None:
+            _, reason = fall_monitor.evaluate(engine, step_res, act, box)
+        step_res.pop("features", None)
+        step_res["points"] = points_for_web(obs, cfg["confidence"])
+        step_res["target"] = meta["target"]
+        step_res["persons"] = meta["persons"]
+        if step_res["state"] in (TRACKING, UNCLEAR) and not engine.active and act is not None:
+            step_res["activity"] = act
+        if reason:
+            step_res["reason"] = reason
+        return step_res
 
     def get_clip():
         if not local_client():
@@ -277,7 +382,8 @@ def create_app(host="127.0.0.1", start_sweeper=True):
     def status():
         message = load_error
         if not pose_ready:
-            message = "Thiếu MoveNet hoặc checksum sai. Kiểm tra bước Model."
+            message = ("Thiếu YOLOv8-pose (models/yolov8n-pose.pt hoặc ultralytics)."
+                       if use_yolo else "Thiếu MoveNet hoặc checksum sai. Kiểm tra bước Model.")
         elif not info and not message:
             message = "Chưa có bộ phân loại đã huấn luyện. Có thể xem MoveNet khi phát clip."
         elif info and (threshold > 1 or info.get("validation_detected") == 0):
@@ -285,6 +391,7 @@ def create_app(host="127.0.0.1", start_sweeper=True):
         return jsonify(ready=bool(pose_ready and info), pose_ready=pose_ready,
                        model=info["classifier"] if info else None, sample_hz=cfg["sample_hz"],
                        local=local_client(), message=message, posture_ready=posture is not None,
+                       detector="yolo" if use_yolo else "movenet", expanded_ai=bool(use_yolo),
                        upload_max_bytes=MAX_UPLOAD, upload_max_seconds=MAX_VIDEO_SECONDS)
 
     @app.get("/api/videos")
@@ -336,6 +443,7 @@ def create_app(host="127.0.0.1", start_sweeper=True):
                         raise ValueError("Video vượt giới hạn độ phân giải 4K.")
                     if stream.average_rate and stream.average_rate > 61:
                         raise ValueError("Chọn video có tốc độ tối đa 60 khung hình/giây.")
+<<<<<<< Updated upstream
                     estimator = get_pose()
                     estimator.reset_tracking()
                     engine = Engine(cfg, model, threshold)
@@ -347,6 +455,35 @@ def create_app(host="127.0.0.1", start_sweeper=True):
                             if not alarms and alerts is not None:
                                 photo = alert_jpeg(image)
                             alarms.append(result["t"])
+=======
+                    if use_yolo:
+                        get_yolo()
+                        engine, tracker, fall_monitor, smoother = make_pipeline_state()
+                        tx = request.args.get("target_x", type=float)
+                        ty = request.args.get("target_y", type=float)
+                        if tx is not None and ty is not None and math.isfinite(tx) and math.isfinite(ty):
+                            if 0.0 <= tx <= 1.0 and 0.0 <= ty <= 1.0:
+                                tracker.lock_at(tx, ty)
+                        trace = []
+                        for t, image in sample_frames(container, cfg["sample_hz"], limit_s=MAX_VIDEO_SECONDS):
+                            result = process_yolo_frame(engine, tracker, fall_monitor, smoother, t, image)
+                            trace.append(result)
+                            if result["alarm"]:
+                                if not alarms and alerts is not None:
+                                    photo = alert_jpeg(image)
+                                alarms.append(result["t"])
+                    else:
+                        estimator = get_pose()
+                        engine = Engine(cfg, model, threshold)
+                        trace = []
+                        for t, image in sample_frames(container, cfg["sample_hz"], limit_s=MAX_VIDEO_SECONDS):
+                            result = tracked_frame(engine, estimator.observe(t, image))
+                            trace.append(result)
+                            if result["alarm"]:
+                                if not alarms and alerts is not None:
+                                    photo = alert_jpeg(image)
+                                alarms.append(result["t"])
+>>>>>>> Stashed changes
             except (av.FFmpegError, OSError):
                 raise ValueError("Không đọc được video. Thử một tệp MP4 hoặc WebM khác.") from None
             if not trace:
@@ -375,9 +512,16 @@ def create_app(host="127.0.0.1", start_sweeper=True):
 
     @app.post("/api/session")
     def start():
-        if not info:
+        if not info or not pose_ready:
             return jsonify(error=load_error or "Chưa có bộ phân loại đã huấn luyện."), 503
+<<<<<<< Updated upstream
         get_pose().reset_tracking()
+=======
+        if use_yolo:
+            get_yolo()
+        else:
+            get_pose()
+>>>>>>> Stashed changes
         user_id = account_session["user"]["id"]
         with settings_lock:
             absence_after = None
@@ -388,7 +532,9 @@ def create_app(host="127.0.0.1", start_sweeper=True):
                         absence_after = settings["seconds"]
                 except AccountError as error:
                     logger.warning("Không tải được cài đặt vắng người. %s", error)
-            token = sessions.open(cfg, model, threshold, account_session["login_id"], user_id, absence_after)
+            _, tracker, fall_monitor, smoother = make_pipeline_state()
+            token = sessions.open(cfg, model, threshold, account_session["login_id"], user_id, absence_after,
+                                  tracker=tracker, fall_monitor=fall_monitor, posture_smoother=smoother)
         if token is None:
             return jsonify(error="Đã đầy phiên theo dõi. Thử lại sau."), 429
         return jsonify(token=token, sample_hz=cfg["sample_hz"])
@@ -419,6 +565,39 @@ def create_app(host="127.0.0.1", start_sweeper=True):
                          prefer="resolution=merge-duplicates")
             sessions.configure_absence(user_id, seconds if enabled else None)
         return jsonify(enabled=enabled, seconds=seconds)
+
+    @app.post("/api/session/<token>/target")
+    def set_target(token):
+        session = sessions.find(token)
+        if session is None or session.owner != account_session["login_id"]:
+            return jsonify(error="Phiên đã kết thúc. Bấm bắt đầu lại."), 410
+        request.max_content_length = 2048
+        payload = request.get_json(silent=True)
+        with session.lock:
+            if not session.active:
+                return jsonify(error="Phiên đã kết thúc. Bấm bắt đầu lại."), 410
+            if session.tracker is None:
+                return jsonify(error="Chế độ hiện tại không hỗ trợ chọn mục tiêu."), 400
+            if isinstance(payload, dict) and payload.get("auto") is True:
+                session.tracker.unlock()
+                return jsonify(locked=False, target_id=session.tracker.target_id)
+            if not isinstance(payload, dict):
+                return jsonify(error="Tọa độ mục tiêu không hợp lệ."), 400
+            x, y = payload.get("x"), payload.get("y")
+            if (isinstance(x, bool) or isinstance(y, bool)
+                    or not isinstance(x, (int, float)) or not isinstance(y, (int, float))
+                    or not (math.isfinite(x) and math.isfinite(y))
+                    or not (0.0 <= float(x) <= 1.0 and 0.0 <= float(y) <= 1.0)):
+                return jsonify(error="Tọa độ mục tiêu không hợp lệ."), 400
+            prev_tid = session.tracker.target_id
+            tid = session.tracker.lock_at(float(x), float(y))
+            if tid is not None and tid != prev_tid:
+                session.engine.reset_tracking()
+                if session.fall_monitor is not None:
+                    session.fall_monitor.reset()
+                if session.posture_smoother is not None:
+                    session.posture_smoother.reset()
+            return jsonify(locked=True, target_id=tid)
 
     @app.delete("/api/session/<token>")
     def stop(token):
@@ -469,10 +648,14 @@ def create_app(host="127.0.0.1", start_sweeper=True):
                 return jsonify(error="Không đọc được khung camera"), 400
             if not session.active:
                 return "", 204
-            obs = get_pose().observe(timestamp, image)
-            if not session.active:
-                return "", 204
-            result = tracked_frame(session.engine, obs)
+            if session.tracker is not None:
+                result = process_yolo_frame(session.engine, session.tracker, session.fall_monitor,
+                                            session.posture_smoother, timestamp, image)
+            else:
+                obs = get_pose().observe(timestamp, image)
+                if not session.active:
+                    return "", 204
+                result = tracked_frame(session.engine, obs)
             if alerts is not None:
                 if result["alarm"]:
                     alerts.enqueue(session.user_id, photo=alert_jpeg(image))
@@ -495,9 +678,17 @@ def safe_clip(clip):
 
 
 if __name__ == "__main__":
+    default_version = "v4-yolo" if (yolo_available() and safe("reports/v4/guarded.json").is_file()) else "pilot"
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
+<<<<<<< Updated upstream
+=======
+    parser.add_argument("--model-version",
+                        choices=["pilot", "v3", "v4", "v4-balanced", "v4-motion", "v4-yolo"],
+                        default=default_version)
+    parser.add_argument("--detector", choices=["auto", "yolo", "movenet"], default="auto")
+>>>>>>> Stashed changes
     parser.add_argument("--cert")
     parser.add_argument("--key")
     args = parser.parse_args()
@@ -508,13 +699,25 @@ if __name__ == "__main__":
         from werkzeug.serving import run_simple
 
         print(f"https://{args.host}:{args.port}", flush=True)
+<<<<<<< Updated upstream
         run_simple(args.host, args.port, create_app(args.host), threaded=True,
                    ssl_context=(str(safe(args.cert)), str(safe(args.key))))
+=======
+        run_simple(args.host, args.port,
+                   create_app(args.host, model_version=args.model_version, detector=args.detector),
+                   threaded=True, ssl_context=(str(safe(args.cert)), str(safe(args.key))))
+>>>>>>> Stashed changes
     else:
         if not address.is_loopback:
             raise SystemExit("Camera qua LAN cần HTTPS. Xem README.")
         from waitress import serve
 
         print(f"http://{args.host}:{args.port}", flush=True)
+<<<<<<< Updated upstream
         serve(create_app(args.host), host=args.host, port=args.port,
               threads=6, max_request_body_size=MAX_UPLOAD + 1, inbuf_overflow=MAX_JPEG + 64_000)
+=======
+        serve(create_app(args.host, model_version=args.model_version, detector=args.detector),
+              host=args.host, port=args.port, threads=6,
+              max_request_body_size=MAX_UPLOAD + 1, inbuf_overflow=MAX_JPEG + 64_000)
+>>>>>>> Stashed changes
